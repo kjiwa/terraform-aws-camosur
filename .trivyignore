@@ -1,0 +1,21 @@
+# The relay bucket holds a zip, a requirements file and rendered config that
+# can be rebuilt from this repository. A customer managed key would add a
+# monthly charge and key-policy wiring for no access the account boundary does
+# not already give.
+AWS-0132
+
+# The relay reaches IRC servers whose addresses change and cannot be
+# enumerated, and S3/AWS endpoints over HTTPS. Egress is limited to ::/0 on 443
+# and 6697; the IPv4 route and the 0.0.0.0/0 rule on 6697 exist only while
+# reverse_dns is on. A test asserts no other egress rule exists.
+AWS-0104
+
+# A web ACL costs at least 6 USD a month, more than the rest of the stack. The
+# page serves no message text, requires a signed token for every data call, and
+# its Lambda concurrency is bounded by the account.
+AWS-0011
+
+# SNS topics in the keel and status-page modules carry only alarm names and
+# one-line summaries; a CMK adds cost and forces every publisher principal into
+# the key policy.
+AWS-0095

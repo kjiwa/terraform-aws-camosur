@@ -1,0 +1,76 @@
+locals {
+  status_key_parameter = "/${local.name}/status-key"
+  status_auth_header   = "X-Camosur-Token"
+  status_token_key     = "camosur-token"
+
+  # Where the brain publishes the page's sections, in the relay bucket.
+  status_object = "status/sections.json"
+
+  # Built from known parts, not the parameter's arn: the policies embedding it
+  # must not wait on the parameter.
+  status_key_arn = "arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${local.status_key_parameter}"
+
+  status_plugin_environment = {
+    STATUS_KEY_PARAMETER = local.status_key_parameter
+    STATUS_BUCKET        = aws_s3_bucket.this.id
+    STATUS_OBJECT        = local.status_object
+  }
+
+  status_plugin_policy = {
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ReadStatusKey"
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = local.status_key_arn
+      },
+      {
+        Sid      = "ReadSections"
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.this.arn}/${local.status_object}"
+      },
+    ]
+  }
+}
+
+resource "random_password" "status_key" {
+  length  = 48
+  special = false
+}
+
+resource "aws_ssm_parameter" "status_key" {
+  name  = local.status_key_parameter
+  type  = "SecureString"
+  value = random_password.status_key.result
+}
+
+module "status" {
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=ac831c8ba10dadafa220baffa0cd642fdbe3cd1d" # v0.11.0
+
+  name_prefix      = local.name
+  icon_svg         = file("${path.module}/files/logo.svg")
+  bucket_name      = "${replace(var.domain_name, ".", "-")}-status"
+  auth_header      = local.status_auth_header
+  distribution_arn = aws_cloudfront_distribution.this.arn
+  asg_name         = aws_autoscaling_group.this.name
+
+  episodes_log_group           = module.availability.episodes_log_group_name
+  spot_interruptions_log_group = module.availability.spot_interruptions_log_group_name
+  siteup_metric_namespace      = local.name
+
+  spot_enabled = true
+
+  # A new account's concurrency quota can be too low to reserve any.
+  reserved_concurrency = -1
+
+  plugin_dir         = "${path.module}/files/status"
+  plugin_environment = local.status_plugin_environment
+  plugin_policy_json = jsonencode(local.status_plugin_policy)
+
+  config_js = templatefile("${path.module}/files/status-config.js.tpl", {
+    auth_header = local.status_auth_header
+    token_key   = local.status_token_key
+  })
+}

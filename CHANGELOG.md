@@ -1,0 +1,11 @@
+# Changelog
+
+## [0.1.0] - 2026-12-03
+
+Initial release of the `terraform-aws-camosur` module.
+
+- Single Spot EC2 instance over IPv6 with Litestream SQLite replication to a versioned S3 bucket.
+- Dual-stack Bedrock Converse proxy Lambda (`converse.py`) for IPv6-only compute.
+- Operational status page via `terraform-aws-status-page` and `files/status/` plugin.
+- Optional CloudFront `/map/*` hex map hosting and optional Elastic IP reverse DNS.
+- `examples/minimal` composition with `terraform-aws-keel` `dns`, `audit`, and `finops` modules.

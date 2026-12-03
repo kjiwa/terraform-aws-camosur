@@ -1,0 +1,4 @@
+# Illustrative lock file for camosur[bedrock]==0.1.0a1 and litestream-bin.
+# Regenerate with: uv pip compile --universal --generate-hashes --python-version 3.13 -o requirements.txt -
+camosur[bedrock]==0.1.0a1
+litestream-bin==0.5.18

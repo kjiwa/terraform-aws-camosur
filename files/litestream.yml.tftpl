@@ -1,0 +1,6 @@
+dbs:
+  - path: ${db_path}
+    replica:
+      url: s3://${bucket}/camosur.db
+      region: ${region}
+      sync-interval: 10s

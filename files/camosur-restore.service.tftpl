@@ -1,0 +1,23 @@
+[Unit]
+Description=Restore the camosur database from its replica
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=relay
+EnvironmentFile=/etc/relay/env
+ExecStart=/opt/relay/current/venv/bin/litestream restore -config /etc/litestream.yml -if-db-not-exists -if-replica-exists ${db_path}
+StateDirectory=camosur
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+LockPersonality=true

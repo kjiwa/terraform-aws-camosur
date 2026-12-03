@@ -1,0 +1,27 @@
+[Unit]
+Description=Replicate the camosur database to S3
+After=network-online.target camosur-restore.service
+Wants=network-online.target
+Requires=camosur-restore.service
+
+[Service]
+User=relay
+EnvironmentFile=/etc/relay/env
+ExecStart=/opt/relay/current/venv/bin/litestream replicate -config /etc/litestream.yml
+StateDirectory=camosur
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

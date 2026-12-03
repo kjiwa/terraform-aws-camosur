@@ -1,0 +1,16 @@
+# Created by init in the root module and the examples. Only the examples'
+# lock files are tracked; a module's consumer owns its own.
+.terraform/
+.terraform.lock.hcl
+!examples/*/.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+crash.log
+crash.*.log
+*.zip
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.claude/

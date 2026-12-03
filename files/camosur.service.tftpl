@@ -1,0 +1,33 @@
+[Unit]
+Description=camosur ${side}
+After=network-online.target camosur-restore.service litestream.service
+Wants=network-online.target
+Requires=camosur-restore.service
+
+[Service]
+User=relay
+EnvironmentFile=/etc/relay/env
+WorkingDirectory=/opt/relay/current
+ExecStart=/opt/relay/current/venv/bin/camosur run --only ${side} --${side} /opt/relay/current/${side}.json --db ${db_path}
+StateDirectory=camosur
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+%{ if ident ~}
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+%{ else ~}
+CapabilityBoundingSet=
+%{ endif ~}
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

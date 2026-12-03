@@ -1,0 +1,8 @@
+[Unit]
+Description=Install the relay release from the bucket
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/relay/env
+ExecStart=/usr/local/bin/relay-sync

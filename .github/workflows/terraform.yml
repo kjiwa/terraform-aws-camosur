@@ -1,0 +1,99 @@
+name: terraform
+
+on:
+  pull_request:
+    paths:
+      - '*.tf'
+      - 'files/**'
+      - 'tests/**'
+      - 'examples/**'
+      - '.tflint.hcl'
+      - 'scripts/**'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
+      - '.terraform-docs.yml'
+      - '.pre-commit-config.yaml'
+      - '.terraform-version'
+      - '.github/workflows/**'
+  push:
+    branches: [main, master]
+    paths:
+      - '*.tf'
+      - 'files/**'
+      - 'tests/**'
+      - 'examples/**'
+      - '.tflint.hcl'
+      - 'scripts/**'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
+      - '.terraform-docs.yml'
+      - '.pre-commit-config.yaml'
+      - '.terraform-version'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    env:
+      TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.terraform-plugin-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+      - id: tfver
+        run: echo "version=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: ${{ steps.tfver.outputs.version }}
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6
+        with:
+          tflint_version: v0.65.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.tflint.d/plugins
+          key: tflint-${{ hashFiles('.tflint.hcl') }}
+          restore-keys: |
+            tflint-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.TF_PLUGIN_CACHE_DIR }}
+          key: terraform-plugins-${{ hashFiles('examples/*/.terraform.lock.hcl') }}
+      - run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+      - name: tflint init
+        run: tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
+      - name: validate examples
+        run: |
+          for example in examples/*/; do
+            terraform -chdir="$example" init -backend=false -input=false
+            terraform -chdir="$example" validate
+          done
+      - name: terraform test
+        run: |
+          terraform init -backend=false -input=false
+          terraform test
+      - name: check lock file platform coverage
+        run: |
+          for lock in examples/*/.terraform.lock.hcl; do
+            providers=$(grep -c '^provider "' "$lock")
+            hashes=$(grep -c '^    "h1:' "$lock")
+            [ "$hashes" -ge $((providers * 3)) ] ||
+              { echo "::error file=$lock::expected at least 3 h1 hashes per provider ($providers providers), found $hashes"; exit 1; }
+          done
