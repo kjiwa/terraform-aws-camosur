@@ -217,7 +217,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | owner\_handle | Handle of the owner the brain trusts across all networks. | `string` | n/a | yes |
 | persona | TOML text of the persona.toml configuration uploaded to the relay bucket. | `string` | n/a | yes |
 | requirements | Hash-locked pip requirements text (camosur[bedrock] and litestream-bin) installed on the instance. | `string` | n/a | yes |
-| routes | Brain model routes by name; banter and guard (plus reflection when enabled) are required, and prices default via genai-prices when omitted. | ```map(object({ model_id = string speaks = bool max_output_tokens = number input_usd_per_mtok = optional(number) output_usd_per_mtok = optional(number) max_context_tokens = optional(number) }))``` | n/a | yes |
+| routes | Brain model routes by name; banter and guard (plus reflection when enabled) are required, west_marches opens the West Marches table, and prices default via genai-prices when omitted. | ```map(object({ model_id = string speaks = bool max_output_tokens = number input_usd_per_mtok = optional(number) output_usd_per_mtok = optional(number) max_context_tokens = optional(number) }))``` | n/a | yes |
 | timezone | IANA timezone that the brain schedule and daily spend are kept in. | `string` | n/a | yes |
 | catchup | Half-lives for the catch-up remark score: age in hours and later lines in the room. | ```object({ age_half_life_hours = optional(number, 12) lines_half_life = optional(number, 14) })``` | `{}` | no |
 | default\_chattiness | Default chattiness level (0-5 or silent..lively) for newly joined or unset channels. | `string` | `"normal"` | no |
