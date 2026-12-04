@@ -75,6 +75,21 @@ override_resource {
 }
 
 override_resource {
+  target          = aws_cloudwatch_log_group.weather
+  override_during = plan
+  values          = { arn = "arn:aws:logs:us-west-2:123456789012:log-group:/aws/lambda/camosur-weather" }
+}
+
+override_resource {
+  target          = aws_lambda_function.weather
+  override_during = plan
+  values = {
+    arn           = "arn:aws:lambda:us-west-2:123456789012:function:camosur-weather"
+    function_name = "camosur-weather"
+  }
+}
+
+override_resource {
   target          = aws_s3_bucket.this
   override_during = plan
   values = {

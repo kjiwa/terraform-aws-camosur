@@ -117,6 +117,7 @@ locals {
     }
     bedrock_region   = data.aws_region.current.region
     bedrock_function = aws_lambda_function.this.function_name
+    weather_function = aws_lambda_function.weather.function_name
     log_group        = aws_cloudwatch_log_group.relay.name
     routes = {
       for name, route in var.routes : name => merge(

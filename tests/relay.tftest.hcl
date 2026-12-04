@@ -110,6 +110,21 @@ override_resource {
 }
 
 override_resource {
+  target          = aws_cloudwatch_log_group.weather
+  override_during = plan
+  values          = { arn = "arn:aws:logs:us-west-2:123456789012:log-group:/aws/lambda/camosur-weather" }
+}
+
+override_resource {
+  target          = aws_lambda_function.weather
+  override_during = plan
+  values = {
+    arn           = "arn:aws:lambda:us-west-2:123456789012:function:camosur-weather"
+    function_name = "camosur-weather"
+  }
+}
+
+override_resource {
   target          = aws_s3_bucket.this
   override_during = plan
   values = {
@@ -424,6 +439,7 @@ run "iam_statements_stay_scoped" {
           for resource in tolist(flatten([statement.Resource])) :
           contains([
             aws_lambda_function.this.arn,
+            aws_lambda_function.weather.arn,
             aws_s3_bucket.this.arn,
             aws_s3_bucket.data.arn,
             "${aws_s3_bucket.data.arn}/*",
@@ -912,7 +928,7 @@ run "instance_reaches_the_proxy_and_the_data_bucket" {
 
   assert {
     condition = toset([for statement in jsondecode(aws_iam_role_policy.instance.policy).Statement : statement.Sid]) == toset([
-      "InvokeConverse", "ReadStatusKey", "ReplicateDatabase", "PublishStatus", "ReadRelayBucket", "ListRelayBucket", "CompleteLaunchHook", "ShipRelayLogs", "PublishSiteUp",
+      "InvokeConverse", "InvokeWeather", "ReadStatusKey", "ReplicateDatabase", "PublishStatus", "ReadRelayBucket", "ListRelayBucket", "CompleteLaunchHook", "ShipRelayLogs", "PublishSiteUp",
     ])
     error_message = "The instance allowlist is the four new statements and the five it had, less the table."
   }
