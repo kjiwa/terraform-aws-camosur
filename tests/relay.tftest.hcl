@@ -722,7 +722,7 @@ run "converse_policy_bedrock_is_exactly_the_route_models" {
         input_usd_per_mtok  = 0.80
         output_usd_per_mtok = 3.20
       }
-      game = {
+      west_marches = {
         model_id            = "us.amazon.nova-pro-v1:0"
         speaks              = true
         max_output_tokens   = 1500

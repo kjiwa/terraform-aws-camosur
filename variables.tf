@@ -257,7 +257,7 @@ variable "reflection" {
 }
 
 variable "routes" {
-  description = "Brain model routes by name; banter and guard (plus reflection when enabled) are required, and prices default via genai-prices when omitted."
+  description = "Brain model routes by name; banter and guard (plus reflection when enabled) are required, west_marches opens the West Marches table, and prices default via genai-prices when omitted."
   type = map(object({
     model_id            = string
     speaks              = bool
