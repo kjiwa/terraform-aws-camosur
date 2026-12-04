@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.0] - 2026-12-03
+
+- Add top-level `calendars` and per-network `networks[*].calendars` variables (`US`, `CA`, `GB`, `AU`, `INTL`) rendered into `brain.json`.
+
 ## [0.1.1] - 2026-12-03
 
 - Replace `files/logo.svg` with the constructed three-lune SVG mark.
