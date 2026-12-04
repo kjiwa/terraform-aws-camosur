@@ -39,3 +39,42 @@ resource "aws_cloudwatch_log_group" "converse" {
     Name = "${local.name}-converse"
   }
 }
+
+# api.open-meteo.com is IPv4-only and the instance has only IPv6 egress, so
+# !weather lookups go through this non-VPC function.
+data "archive_file" "weather" {
+  type        = "zip"
+  output_path = "${path.module}/weather.zip"
+
+  source {
+    content  = file("${path.module}/files/weather.py")
+    filename = "weather.py"
+  }
+}
+
+resource "aws_lambda_function" "weather" {
+  function_name    = "${local.name}-weather"
+  role             = aws_iam_role.weather.arn
+  runtime          = "python3.13"
+  architectures    = ["arm64"]
+  handler          = "weather.handler"
+  filename         = data.archive_file.weather.output_path
+  source_code_hash = data.archive_file.weather.output_base64sha256
+  memory_size      = 128
+  timeout          = 10
+
+  depends_on = [aws_cloudwatch_log_group.weather]
+
+  tags = {
+    Name = "${local.name}-weather"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "weather" {
+  name              = "/aws/lambda/${local.name}-weather"
+  retention_in_days = 14
+
+  tags = {
+    Name = "${local.name}-weather"
+  }
+}

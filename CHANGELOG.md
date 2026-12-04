@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0] - 2026-12-03
+
+- Add dedicated non-VPC Open-Meteo proxy Lambda (`${local.name}-weather`, `files/weather.py`) with logs-only IAM, `InvokeWeather` instance permission, and `weather_function` in `brain.json` so `!weather` works from IPv6-only EC2 hosts.
+
 ## [0.2.0] - 2026-12-03
 
 - Add top-level `calendars` and per-network `networks[*].calendars` variables (`US`, `CA`, `GB`, `AU`, `INTL`) rendered into `brain.json`.

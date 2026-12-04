@@ -31,6 +31,12 @@ resource "aws_iam_role_policy" "instance" {
         Resource = aws_lambda_function.this.arn
       },
       {
+        Sid      = "InvokeWeather"
+        Effect   = "Allow"
+        Action   = "lambda:InvokeFunction"
+        Resource = aws_lambda_function.weather.arn
+      },
+      {
         Sid      = "ReadStatusKey"
         Effect   = "Allow"
         Action   = "ssm:GetParameter"
@@ -169,5 +175,37 @@ resource "aws_iam_role_policy" "converse" {
         }] : statement if length(local.bedrock_direct_model_arns) > 0
       ],
     )
+  })
+}
+
+resource "aws_iam_role" "weather" {
+  name = "${local.name}-weather"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+
+  tags = {
+    Name = "${local.name}-weather"
+  }
+}
+
+resource "aws_iam_role_policy" "weather" {
+  name = "${local.name}-weather"
+  role = aws_iam_role.weather.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "OwnLogs"
+      Effect   = "Allow"
+      Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+      Resource = "${aws_cloudwatch_log_group.weather.arn}:*"
+    }]
   })
 }

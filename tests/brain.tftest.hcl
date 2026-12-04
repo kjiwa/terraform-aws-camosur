@@ -75,6 +75,21 @@ override_resource {
 }
 
 override_resource {
+  target          = aws_cloudwatch_log_group.weather
+  override_during = plan
+  values          = { arn = "arn:aws:logs:us-west-2:123456789012:log-group:/aws/lambda/camosur-weather" }
+}
+
+override_resource {
+  target          = aws_lambda_function.weather
+  override_during = plan
+  values = {
+    arn           = "arn:aws:lambda:us-west-2:123456789012:function:camosur-weather"
+    function_name = "camosur-weather"
+  }
+}
+
+override_resource {
   target          = aws_s3_bucket.this
   override_during = plan
   values = {
@@ -280,4 +295,17 @@ run "calendars_rejects_unknown_code" {
   }
 
   expect_failures = [var.calendars]
+}
+
+
+run "weather_proxy_lambda_and_brain_config" {
+  command = plan
+
+  assert {
+    condition = (
+      jsondecode(aws_s3_object.brain_config.content).weather_function == "camosur-weather" &&
+      aws_lambda_function.weather.handler == "weather.handler"
+    )
+    error_message = "Weather proxy Lambda is wired into brain.json."
+  }
 }
