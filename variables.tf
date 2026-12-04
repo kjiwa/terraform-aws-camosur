@@ -108,6 +108,7 @@ variable "networks" {
     ignore_prefixes    = optional(list(string))
     default_chattiness = optional(string)
     link_titles        = optional(bool)
+    calendars          = optional(list(string))
   }))
 
   validation {
@@ -174,6 +175,11 @@ variable "networks" {
     condition     = alltrue([for net in values(var.networks) : net.ignore_prefixes == null || alltrue([for p in net.ignore_prefixes : trimspace(p) != ""])])
     error_message = "Every network ignore_prefixes entry must be a non-empty string."
   }
+
+  validation {
+    condition     = alltrue([for net in values(var.networks) : net.calendars == null || alltrue([for c in net.calendars : contains(["US", "CA", "GB", "AU", "INTL"], upper(trimspace(c)))])])
+    error_message = "Every network calendars entry must be one of US, CA, GB, AU, or INTL."
+  }
 }
 
 variable "ignore_prefixes" {
@@ -191,6 +197,17 @@ variable "link_titles" {
   description = "Whether chat fetches titles for HTTPS links in lines it replies to."
   type        = bool
   default     = true
+}
+
+variable "calendars" {
+  description = "Default cultural observance calendars across networks (US, CA, GB, AU, INTL)."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.calendars : contains(["US", "CA", "GB", "AU", "INTL"], upper(trimspace(c)))])
+    error_message = "Every calendars entry must be one of US, CA, GB, AU, or INTL."
+  }
 }
 
 variable "timezone" {

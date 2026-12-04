@@ -236,6 +236,7 @@ run "top_level_defaults_and_server_normalization" {
     owner_masks        = ["*!*op@top.net"]
     default_chattiness = "quiet"
     link_titles        = false
+    calendars          = ["us", "intl"]
     networks = {
       efnet = {
         servers = [
@@ -248,6 +249,7 @@ run "top_level_defaults_and_server_normalization" {
         ]
         default_chattiness = "chatty"
         link_titles        = true
+        calendars          = ["ca"]
       }
     }
   }
@@ -262,8 +264,20 @@ run "top_level_defaults_and_server_normalization" {
       jsondecode(aws_s3_object.brain_config.content).default_chattiness == "quiet" &&
       jsondecode(aws_s3_object.brain_config.content).networks.efnet.default_chattiness == "chatty" &&
       jsondecode(aws_s3_object.brain_config.content).link_titles == false &&
-      jsondecode(aws_s3_object.brain_config.content).networks.efnet.link_titles == true
+      jsondecode(aws_s3_object.brain_config.content).networks.efnet.link_titles == true &&
+      jsondecode(aws_s3_object.brain_config.content).calendars == ["US", "INTL"] &&
+      jsondecode(aws_s3_object.brain_config.content).networks.efnet.calendars == ["CA"]
     )
-    error_message = "Top-level defaults, server port/tls/fingerprint normalization, botlist omission, default_chattiness, and link_titles render cleanly."
+    error_message = "Top-level defaults, server port/tls/fingerprint normalization, botlist omission, default_chattiness, link_titles, and calendars render cleanly."
   }
+}
+
+
+run "calendars_rejects_unknown_code" {
+  command = plan
+  variables {
+    calendars = ["JP"]
+  }
+
+  expect_failures = [var.calendars]
 }

@@ -101,6 +101,7 @@ locals {
     ignore_prefixes    = var.ignore_prefixes
     default_chattiness = lower(trimspace(var.default_chattiness))
     link_titles        = var.link_titles
+    calendars          = [for c in var.calendars : upper(trimspace(c))]
     networks = {
       for name, net in var.networks : name => merge(
         {
@@ -111,6 +112,7 @@ locals {
         net.ignore_prefixes != null ? { ignore_prefixes = net.ignore_prefixes } : {},
         net.default_chattiness != null ? { default_chattiness = lower(trimspace(net.default_chattiness)) } : {},
         net.link_titles != null ? { link_titles = net.link_titles } : {},
+        net.calendars != null ? { calendars = [for c in net.calendars : upper(trimspace(c))] } : {},
       )
     }
     bedrock_region   = data.aws_region.current.region
