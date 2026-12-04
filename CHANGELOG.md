@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1] - 2026-12-03
+
+- Replace `files/logo.svg` with the constructed three-lune SVG mark.
+- Skip `privacy/denylist` on `dependabot[bot]` pull requests where repository secrets are unavailable.
+
 ## [0.1.0] - 2026-12-03
 
 Initial release of the `terraform-aws-camosur` module.
