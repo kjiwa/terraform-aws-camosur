@@ -1,5 +1,11 @@
-resource "aws_ebs_encryption_by_default" "this" {
-  enabled = true
+# EBS default encryption is account-wide, so the caller's root owns it. Destroying
+# it here would turn it off.
+removed {
+  from = aws_ebs_encryption_by_default.this
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 # Seeds image_id when the launch templates are created. The ami-updater then
