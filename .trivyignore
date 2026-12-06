@@ -14,8 +14,3 @@ AWS-0104
 # page serves no message text, requires a signed token for every data call, and
 # its Lambda concurrency is bounded by the account.
 AWS-0011
-
-# SNS topics in the keel and status-page modules carry only alarm names and
-# one-line summaries; a CMK adds cost and forces every publisher principal into
-# the key policy.
-AWS-0095

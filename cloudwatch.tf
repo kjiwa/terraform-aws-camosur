@@ -90,6 +90,18 @@ resource "aws_cloudwatch_log_metric_filter" "brain_errors" {
   }
 }
 
+resource "aws_cloudwatch_log_metric_filter" "model_errors" {
+  name           = "${local.name}-model-errors"
+  log_group_name = aws_cloudwatch_log_group.relay.name
+  pattern        = "[date, time, level = \"WARNING\", logger = \"brain.llm\", event = \"converse\", result = \"result=error\", ...]"
+
+  metric_transformation {
+    name      = "ModelErrors"
+    namespace = local.name
+    value     = "1"
+  }
+}
+
 resource "aws_cloudwatch_log_metric_filter" "reflect_errors" {
   name           = "${local.name}-reflect-errors"
   log_group_name = aws_cloudwatch_log_group.relay.name
@@ -119,6 +131,22 @@ resource "aws_cloudwatch_metric_alarm" "brain_errors" {
   alarm_description   = "The brain has logged errors for 15 minutes."
   namespace           = local.name
   metric_name         = aws_cloudwatch_log_metric_filter.brain_errors.metric_transformation[0].name
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 3
+  datapoints_to_alarm = 3
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [var.alarm_topic_arn]
+  ok_actions          = [var.alarm_topic_arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "model_errors" {
+  alarm_name          = "${local.name}-model-errors"
+  alarm_description   = "Model calls have failed for 15 minutes."
+  namespace           = local.name
+  metric_name         = aws_cloudwatch_log_metric_filter.model_errors.metric_transformation[0].name
   statistic           = "Sum"
   period              = 300
   evaluation_periods  = 3

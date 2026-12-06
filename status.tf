@@ -35,15 +35,18 @@ locals {
   }
 }
 
-resource "random_password" "status_key" {
+# Write-only: the key never enters plan or state. Rotate by raising
+# value_wo_version, which writes a fresh key on the next apply.
+ephemeral "random_password" "status_key" {
   length  = 48
   special = false
 }
 
 resource "aws_ssm_parameter" "status_key" {
-  name  = local.status_key_parameter
-  type  = "SecureString"
-  value = random_password.status_key.result
+  name             = local.status_key_parameter
+  type             = "SecureString"
+  value_wo         = ephemeral.random_password.status_key.result
+  value_wo_version = 1
 }
 
 module "status" {
