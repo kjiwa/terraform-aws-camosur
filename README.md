@@ -132,6 +132,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | [aws_cloudwatch_log_metric_filter.reflect_errors](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_metric_filter) | resource |
 | [aws_cloudwatch_metric_alarm.brain_errors](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_metric_alarm.brain_silent](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
+| [aws_cloudwatch_metric_alarm.proxy_failures](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_metric_alarm.reflect_errors](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_metric_alarm.spend_hard](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_metric_alarm.spend_soft](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
@@ -206,7 +207,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| alarm\_topic\_arn | SNS topic ARN that receives AMI updater, spend-cap, and brain/reflection error alarms. | `string` | n/a | yes |
+| alarm\_topic\_arn | SNS topic ARN that receives AMI updater, spend-cap, brain/reflection error and proxy Lambda alarms. | `string` | n/a | yes |
 | alert\_email | Email address that receives audit, cost and relay-connection alerts. | `string` | n/a | yes |
 | budget | Brain spend caps in USD and the hourly line limit; the soft alarm fires at usd\_per\_day * soft\_ratio. | ```object({ usd_per_day = number usd_per_month = number soft_ratio = number lines_per_hour = number })``` | n/a | yes |
 | disclosure | Default disclosure mode across networks: `auto` appends disclosure\_note when a speaking route's model vendor requires disclosure, and `on` always appends it. | `string` | n/a | yes |

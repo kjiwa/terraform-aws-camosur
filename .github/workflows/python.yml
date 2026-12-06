@@ -1,12 +1,13 @@
 name: python
 
-# Converse proxy and status plugin tests (pytest). No AWS credentials are needed.
+# Lambda, status plugin, shell script and example lock tests (pytest). No AWS credentials are needed.
 
 on:
   pull_request:
     paths:
       - 'files/**'
       - 'requirements-dev.txt'
+      - 'examples/minimal/requirements.txt'
       - 'pyproject.toml'
       - '.github/workflows/python.yml'
   push:
@@ -14,6 +15,7 @@ on:
     paths:
       - 'files/**'
       - 'requirements-dev.txt'
+      - 'examples/minimal/requirements.txt'
       - 'pyproject.toml'
       - '.github/workflows/python.yml'
   workflow_dispatch:

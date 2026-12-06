@@ -1165,3 +1165,28 @@ run "map_generated_requires_image_model" {
 
   expect_failures = [var.map]
 }
+
+run "proxy_lambda_failures_alarm" {
+  command = plan
+
+  assert {
+    condition = toset([
+      for alarm in aws_cloudwatch_metric_alarm.proxy_failures :
+      "${alarm.dimensions.FunctionName}:${alarm.metric_name}"
+      ]) == toset([
+      "camosur-converse:Errors",
+      "camosur-converse:Throttles",
+      "camosur-weather:Errors",
+      "camosur-weather:Throttles",
+    ])
+    error_message = "Each proxy function alarms on Errors and on Throttles."
+  }
+
+  assert {
+    condition = alltrue([
+      for alarm in aws_cloudwatch_metric_alarm.proxy_failures :
+      alarm.namespace == "AWS/Lambda" && alarm.statistic == "Sum" && alarm.threshold == 1 && alarm.treat_missing_data == "notBreaching" && contains(alarm.alarm_actions, var.alarm_topic_arn)
+    ])
+    error_message = "One failed or throttled invocation reaches the alarm topic; silence does not."
+  }
+}

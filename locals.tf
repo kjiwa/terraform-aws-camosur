@@ -18,6 +18,19 @@ locals {
   # Literal, not read from the hook: user_data names it.
   lifecycle_hook_name = "launching"
 
+  proxy_functions = {
+    converse = aws_lambda_function.this.function_name
+    weather  = aws_lambda_function.weather.function_name
+  }
+
+  proxy_failure_alarms = {
+    for pair in setproduct(["converse", "weather"], ["Errors", "Throttles"]) :
+    "${pair[0]}-${lower(pair[1])}" => {
+      function_name = local.proxy_functions[pair[0]]
+      metric_name   = pair[1]
+    }
+  }
+
   # Shared by the ASG's refresh and the ami-updater's. The group holds one
   # instance and Litestream allows one writer, so a refresh stops the old
   # instance before it starts the new.

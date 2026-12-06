@@ -10,7 +10,7 @@ variable "name" {
 }
 
 variable "alarm_topic_arn" {
-  description = "SNS topic ARN that receives AMI updater, spend-cap, and brain/reflection error alarms."
+  description = "SNS topic ARN that receives AMI updater, spend-cap, brain/reflection error and proxy Lambda alarms."
   type        = string
 
   validation {

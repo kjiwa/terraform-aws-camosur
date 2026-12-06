@@ -1,11 +1,17 @@
 import ast
 import io
+import re
 import sys
 from pathlib import Path
 
 import converse
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import (
+    ClientError,
+    EndpointConnectionError,
+    ParamValidationError,
+    ReadTimeoutError,
+)
 from converse import handler
 
 RESPONSE = {
@@ -51,32 +57,60 @@ def request():
 
 def test_converse_handler_forwards_request_and_returns_response(monkeypatch):
     bedrock = FakeBedrock()
-    monkeypatch.setattr(converse.boto3, "client", lambda name, **kwargs: bedrock)
+    monkeypatch.setattr(converse, "CLIENT", bedrock)
     assert handler(request(), None) == RESPONSE
     assert bedrock.requests == [request()]
 
 
-def test_the_bedrock_client_retries_throttling_in_standard_mode(monkeypatch):
-    made = []
-    monkeypatch.setattr(
-        converse.boto3,
-        "client",
-        lambda name, **kwargs: made.append((name, kwargs)) or FakeBedrock(),
-    )
-    handler(request(), None)
-    ((name, kwargs),) = made
-    assert name == "bedrock-runtime"
-    assert kwargs["config"].retries == {"mode": "standard", "max_attempts": 4}
+def test_a_request_with_every_attempt_timing_out_ends_inside_the_lambda_timeout():
+    resource = re.search(
+        r'resource "aws_lambda_function" "this" \{.*?\n\}',
+        (MODULE.parent.parent / "lambda.tf").read_text(),
+        re.DOTALL,
+    ).group()
+    lambda_timeout = int(re.search(r"timeout\s*=\s*(\d+)", resource).group(1))
+    config = converse.CLIENT.meta.config
+    attempts = config.retries["total_max_attempts"]
+    # Standard mode waits at most 2 ** (n - 1) seconds before retry n.
+    backoff = sum(2**retry for retry in range(attempts - 1))
+    worst = attempts * (config.connect_timeout + config.read_timeout) + backoff
+    assert config.retries["mode"] == "standard"
+    assert attempts > 1
+    assert worst < lambda_timeout
+
+
+def test_the_handler_reuses_one_client(monkeypatch):
+    def rebuild(*args, **kwargs):
+        raise AssertionError("client rebuilt")
+
+    monkeypatch.setattr(converse, "CLIENT", FakeBedrock(), raising=False)
+    monkeypatch.setattr(converse.boto3, "client", rebuild)
+    assert handler(request(), None) == RESPONSE
 
 
 def test_a_bedrock_error_is_returned_as_its_error_object(monkeypatch):
-    monkeypatch.setattr(
-        converse.boto3,
-        "client",
-        lambda name, **kwargs: FakeBedrock("ThrottlingException"),
-    )
+    monkeypatch.setattr(converse, "CLIENT", FakeBedrock("ThrottlingException"))
     assert handler(request(), None) == {
         "error": {"Code": "ThrottlingException", "Message": "m"}
+    }
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ReadTimeoutError(endpoint_url="https://bedrock.example"),
+        EndpointConnectionError(endpoint_url="https://bedrock.example"),
+        ParamValidationError(report="Invalid type for parameter messages"),
+    ],
+)
+def test_a_botocore_failure_is_returned_without_its_message(monkeypatch, failure):
+    class Failing:
+        def converse(self, **request):
+            raise failure
+
+    monkeypatch.setattr(converse, "CLIENT", Failing())
+    assert handler(request(), None) == {
+        "error": {"Code": type(failure).__name__, "Message": "bedrock request failed"}
     }
 
 
@@ -118,7 +152,7 @@ def test_handler_rejects_unvalidated_keys_and_excessive_max_tokens(
     monkeypatch, bad_event
 ):
     bedrock = FakeBedrock()
-    monkeypatch.setattr(converse.boto3, "client", lambda name, **kwargs: bedrock)
+    monkeypatch.setattr(converse, "CLIENT", bedrock)
     result = handler(bad_event, None)
     assert result["error"]["Code"] == "ValidationException"
     assert bedrock.requests == []
@@ -126,7 +160,7 @@ def test_handler_rejects_unvalidated_keys_and_excessive_max_tokens(
 
 def test_invoke_model_handler_encodes_body_as_base64(monkeypatch):
     bedrock = FakeBedrock()
-    monkeypatch.setattr(converse.boto3, "client", lambda name, **kwargs: bedrock)
+    monkeypatch.setattr(converse, "CLIENT", bedrock)
     res = handler(
         {
             "action": "invoke_model",
@@ -161,7 +195,7 @@ def test_invoke_model_handler_encodes_body_as_base64(monkeypatch):
 )
 def test_handler_rejects_invalid_invoke_model_requests(monkeypatch, bad_invoke):
     bedrock = FakeBedrock()
-    monkeypatch.setattr(converse.boto3, "client", lambda name, **kwargs: bedrock)
+    monkeypatch.setattr(converse, "CLIENT", bedrock)
     result = handler(bad_invoke, None)
     assert result["error"]["Code"] == "ValidationException"
     assert bedrock.requests == []

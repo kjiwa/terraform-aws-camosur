@@ -7,9 +7,15 @@ import base64
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
-RETRIES = Config(retries={"mode": "standard", "max_attempts": 4})
+# Both attempts and the backoff between them fit the function's 120 s timeout.
+CLIENT_CONFIG = Config(
+    connect_timeout=5,
+    read_timeout=50,
+    retries={"mode": "standard", "total_max_attempts": 2},
+)
+CLIENT = boto3.client("bedrock-runtime", config=CLIENT_CONFIG)
 ALLOWED_KEYS = frozenset(
     {"modelId", "messages", "system", "inferenceConfig", "toolConfig"}
 )
@@ -65,14 +71,17 @@ def handler(event, context):
     if invalid is not None:
         return invalid
     try:
-        client = boto3.client("bedrock-runtime", config=RETRIES)
         if event.get("action") == "invoke_model":
             req = {k: v for k, v in event.items() if k != "action"}
-            resp = client.invoke_model(**req)
+            resp = CLIENT.invoke_model(**req)
             return {
                 "body": base64.b64encode(resp["body"].read()).decode("ascii"),
                 "contentType": resp.get("contentType", "application/json"),
             }
-        return client.converse(**event)
+        return CLIENT.converse(**event)
     except ClientError as error:
         return {"error": error.response["Error"]}
+    except BotoCoreError as error:
+        # The message can quote the request, so only the class is returned.
+        code = type(error).__name__
+        return {"error": {"Code": code, "Message": "bedrock request failed"}}

@@ -58,6 +58,24 @@ resource "aws_cloudwatch_metric_alarm" "spend_hard" {
   ok_actions          = [var.alarm_topic_arn]
 }
 
+resource "aws_cloudwatch_metric_alarm" "proxy_failures" {
+  for_each = local.proxy_failure_alarms
+
+  alarm_name          = "${each.value.function_name}-${lower(each.value.metric_name)}"
+  alarm_description   = "${each.value.function_name} reported Lambda ${each.value.metric_name}."
+  namespace           = "AWS/Lambda"
+  metric_name         = each.value.metric_name
+  dimensions          = { FunctionName = each.value.function_name }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [var.alarm_topic_arn]
+  ok_actions          = [var.alarm_topic_arn]
+}
+
 # Brain log lines carry the logger's name after the level. A space-delimited
 # pattern matches it exactly, so "brain" does not catch "brain.reflect".
 resource "aws_cloudwatch_log_metric_filter" "brain_errors" {
