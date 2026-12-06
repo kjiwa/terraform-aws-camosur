@@ -3,10 +3,8 @@
 ## Setup and checks
 
 ```sh
-terraform init -backend=false
-terraform test
-terraform -chdir=examples/minimal init -backend=false
-terraform -chdir=examples/minimal validate
+sh scripts/ci-terraform.sh
+sh scripts/check-lock-hashes.sh examples/*/.terraform.lock.hcl
 pip install -r requirements-dev.txt && pytest
 pre-commit install
 pre-commit run --all-files

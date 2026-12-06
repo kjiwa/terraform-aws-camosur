@@ -1,11 +1,12 @@
 name: python
 
-# Lambda, status plugin, shell script and example lock tests (pytest). No AWS credentials are needed.
+# Lambda, status plugin, shell script and lock file tests (pytest). No AWS credentials are needed.
 
 on:
   pull_request:
     paths:
       - 'files/**'
+      - 'scripts/check-lock-hashes.sh'
       - 'requirements-dev.txt'
       - 'examples/minimal/requirements.txt'
       - 'pyproject.toml'
@@ -14,6 +15,7 @@ on:
     branches: [main, master]
     paths:
       - 'files/**'
+      - 'scripts/check-lock-hashes.sh'
       - 'requirements-dev.txt'
       - 'examples/minimal/requirements.txt'
       - 'pyproject.toml'
