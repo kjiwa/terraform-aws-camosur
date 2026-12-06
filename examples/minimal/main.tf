@@ -23,6 +23,11 @@ module "finops" {
   monthly_budget_usd = 15
 }
 
+# Account-wide, so the root owns it rather than the module.
+resource "aws_ebs_encryption_by_default" "this" {
+  enabled = true
+}
+
 module "camosur" {
   source = "../.."
   providers = {

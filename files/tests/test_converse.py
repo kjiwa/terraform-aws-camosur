@@ -2,12 +2,14 @@ import ast
 import io
 import re
 import sys
+import time
 from pathlib import Path
 
 import converse
 import pytest
 from botocore.exceptions import (
     ClientError,
+    ConnectTimeoutError,
     EndpointConnectionError,
     ParamValidationError,
     ReadTimeoutError,
@@ -62,7 +64,49 @@ def test_converse_handler_forwards_request_and_returns_response(monkeypatch):
     assert bedrock.requests == [request()]
 
 
-def test_a_request_with_every_attempt_timing_out_ends_inside_the_lambda_timeout():
+@pytest.fixture(autouse=True)
+def sleeps(monkeypatch):
+    waited = []
+    monkeypatch.setattr(time, "sleep", waited.append)
+    return waited
+
+
+class Scripted:
+    """Fails with each outcome in turn, then answers. The last one repeats."""
+
+    def __init__(self, *failures, repeat=False):
+        self.failures = list(failures)
+        self.repeat = repeat
+        self.calls = 0
+
+    def converse(self, **request):
+        self.calls += 1
+        if not self.failures:
+            return RESPONSE
+        keep = self.repeat and len(self.failures) == 1
+        raise self.failures[0] if keep else self.failures.pop(0)
+
+
+def client_error(code):
+    return ClientError({"Error": {"Code": code, "Message": "m"}}, "Converse")
+
+
+UNBILLED = [
+    client_error("ThrottlingException"),
+    client_error("ServiceUnavailableException"),
+    client_error("ModelNotReadyException"),
+    ConnectTimeoutError(endpoint_url="https://bedrock.example"),
+    EndpointConnectionError(endpoint_url="https://bedrock.example"),
+]
+
+
+def test_botocore_retries_are_off():
+    assert converse.CLIENT.meta.config.retries["total_max_attempts"] == 1
+
+
+def test_the_worst_case_ends_inside_the_lambda_timeout():
+    """Unbilled failures end within the connect timeout; only the last attempt
+    can wait out the read timeout."""
     resource = re.search(
         r'resource "aws_lambda_function" "this" \{.*?\n\}',
         (MODULE.parent.parent / "lambda.tf").read_text(),
@@ -70,13 +114,56 @@ def test_a_request_with_every_attempt_timing_out_ends_inside_the_lambda_timeout(
     ).group()
     lambda_timeout = int(re.search(r"timeout\s*=\s*(\d+)", resource).group(1))
     config = converse.CLIENT.meta.config
-    attempts = config.retries["total_max_attempts"]
-    # Standard mode waits at most 2 ** (n - 1) seconds before retry n.
-    backoff = sum(2**retry for retry in range(attempts - 1))
-    worst = attempts * (config.connect_timeout + config.read_timeout) + backoff
-    assert config.retries["mode"] == "standard"
-    assert attempts > 1
+    backoffs = converse.RETRY_BACKOFF_SECONDS
+    worst = (
+        len(backoffs) * config.connect_timeout
+        + sum(backoffs)
+        + config.connect_timeout
+        + config.read_timeout
+    )
+    assert backoffs == (1, 2)
     assert worst < lambda_timeout
+
+
+def test_a_read_timeout_is_tried_once(monkeypatch, sleeps):
+    failure = ReadTimeoutError(endpoint_url="https://bedrock.example")
+    bedrock = Scripted(failure, repeat=True)
+    monkeypatch.setattr(converse, "CLIENT", bedrock)
+    assert handler(request(), None)["error"]["Code"] == "ReadTimeoutError"
+    assert (bedrock.calls, sleeps) == (1, [])
+
+
+@pytest.mark.parametrize("failure", UNBILLED)
+def test_an_unbilled_failure_is_retried(monkeypatch, sleeps, failure):
+    bedrock = Scripted(failure)
+    monkeypatch.setattr(converse, "CLIENT", bedrock)
+    assert handler(request(), None) == RESPONSE
+    assert (bedrock.calls, sleeps) == (2, [1])
+
+
+def test_exhausted_throttling_returns_the_error_object(monkeypatch, sleeps):
+    bedrock = Scripted(client_error("ThrottlingException"), repeat=True)
+    monkeypatch.setattr(converse, "CLIENT", bedrock)
+    assert handler(request(), None) == {
+        "error": {"Code": "ThrottlingException", "Message": "m"}
+    }
+    assert (bedrock.calls, sleeps) == (3, [1, 2])
+
+
+def test_another_client_error_is_tried_once(monkeypatch, sleeps):
+    bedrock = Scripted(client_error("ModelTimeoutException"), repeat=True)
+    monkeypatch.setattr(converse, "CLIENT", bedrock)
+    assert handler(request(), None)["error"]["Code"] == "ModelTimeoutException"
+    assert (bedrock.calls, sleeps) == (1, [])
+
+
+def test_a_botocore_failure_logs_only_its_class(monkeypatch, caplog):
+    failure = ParamValidationError(report="secret request text")
+    monkeypatch.setattr(converse, "CLIENT", Scripted(failure))
+    handler(request(), None)
+    logged = [(r.levelname, r.getMessage()) for r in caplog.records]
+    assert logged == [("ERROR", "bedrock request failed: ParamValidationError")]
+    assert "secret" not in caplog.text
 
 
 def test_the_handler_reuses_one_client(monkeypatch):

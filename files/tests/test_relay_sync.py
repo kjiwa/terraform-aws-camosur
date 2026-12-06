@@ -1,12 +1,20 @@
+import fcntl
+import os
 import shutil
+import signal
 import subprocess
 import sys
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
 SCRIPT = Path(__file__).parent.parent / "relay-sync.sh"
 SHELLS = ["sh", "dash"]
+PATH = "/usr/bin:/bin"
+FLOCK = shutil.which("flock", path=PATH)
+needs_flock = pytest.mark.skipif(FLOCK is None, reason="flock is not installed")
 KEYS = [
     "relay/requirements.txt",
     "config/relay.json",
@@ -32,6 +40,7 @@ cp "$STUB_BIN/pip" "$3/bin/pip"
 
 PIP = """#!/bin/sh
 printf 'pip timeout=%s %s\\n' "${STUB_TIMEOUT:-none}" "$*" >>"$STUB_LOG"
+[ -z "${STUB_PIP_HANG:-}" ] || exec sleep 30
 exit "${STUB_PIP_STATUS:-0}"
 """
 
@@ -69,6 +78,12 @@ STUBS = {
 }
 
 
+# Stands in where flock is absent; the tests that depend on locking skip there.
+NO_FLOCK = """#!/bin/sh
+exit 0
+"""
+
+
 class Host:
     def __init__(self, tmp_path, shell):
         self.shell = shell
@@ -78,26 +93,48 @@ class Host:
         self.log_file = tmp_path / "log"
         self.bin.mkdir()
         self.root.mkdir()
-        for name, text in STUBS.items():
+        stubs = STUBS if FLOCK else STUBS | {"flock": NO_FLOCK}
+        for name, text in stubs.items():
             (self.bin / name).write_text(text)
             (self.bin / name).chmod(0o755)
 
-    def sync(self, **env):
-        return subprocess.run(
-            [self.shell, str(SCRIPT)],
-            env={
-                "PATH": f"{self.bin}:/usr/bin:/bin",
+    def command(self, env):
+        return {
+            "args": [self.shell, str(SCRIPT)],
+            "env": {
+                "PATH": f"{self.bin}:{PATH}",
                 "RELAY_BUCKET": "bucket",
                 "RELAY_ROOT": str(self.root),
-                "RELAY_LOCK_DIR": str(self.lock),
+                "RELAY_LOCK_FILE": str(self.lock),
                 "STUB_BIN": str(self.bin),
                 "STUB_LOG": str(self.log_file),
                 **env,
             },
-            capture_output=True,
-            text=True,
-            timeout=30,
+        }
+
+    def sync(self, **env):
+        return subprocess.run(
+            **self.command(env), capture_output=True, text=True, timeout=30
         )
+
+    @contextmanager
+    def hanging_sync(self):
+        """A run held inside pip; leaving the block kills its process group."""
+        process = subprocess.Popen(
+            **self.command({"STUB_PIP_HANG": "1"}),
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            deadline = time.monotonic() + 20
+            while not any(line.startswith("pip ") for line in self.log()):
+                assert time.monotonic() < deadline, "the run never reached pip"
+                time.sleep(0.05)
+            yield
+        finally:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
 
     def log(self):
         return self.log_file.read_text().splitlines() if self.log_file.exists() else []
@@ -134,20 +171,31 @@ def test_a_failed_etag_read_installs_nothing(host, key):
     assert not [line for line in host.log() if line.startswith("systemctl")]
 
 
+@needs_flock
 def test_a_run_holding_the_lock_blocks_another(host):
-    host.lock.mkdir()
-    result = host.sync()
+    with host.lock.open("w") as holder:
+        fcntl.flock(holder, fcntl.LOCK_EX)
+        result = host.sync()
     assert result.returncode != 0
     assert "relay-sync.lock" in result.stderr
     assert host.log() == []
-    assert host.lock.is_dir()
 
 
+@needs_flock
+def test_a_killed_run_does_not_leave_the_lock_held(host):
+    with host.hanging_sync():
+        pass
+    result = host.sync()
+    assert result.returncode == 0, result.stderr
+
+
+@needs_flock
 @pytest.mark.parametrize("env", [{}, {"STUB_PIP_STATUS": "1"}])
 def test_the_lock_is_released_when_a_run_ends(host, env):
     result = host.sync(**env)
     assert (result.returncode == 0) == (env == {})
-    assert not host.lock.exists()
+    with host.lock.open() as probe:
+        fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def test_every_network_command_has_a_timeout(host):

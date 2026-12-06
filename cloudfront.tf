@@ -9,7 +9,7 @@ data "aws_cloudfront_cache_policy" "caching_optimized" {
 locals {
   shell_origin = one([for origin in module.status.origins : origin if !origin.custom_origin])
 
-  signin_script = file("${path.module}/files/signin.js")
+  signin_script = replace(file("${path.module}/files/signin.js"), "__TOKEN_KEY__", local.status_token_key)
   signin_html   = replace(file("${path.module}/files/signin.html"), "<script></script>", "<script>${local.signin_script}</script>")
 
   # The inline script is allowed by hash and nothing else loads.

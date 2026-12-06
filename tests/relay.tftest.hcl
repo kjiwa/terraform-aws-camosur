@@ -935,6 +935,11 @@ run "status_page_is_wired_to_the_brain_and_the_edge" {
     condition     = length(regexall("localStorage[.]setItem[(]['\"]${local.status_token_key}['\"]", jsondecode(regex("var SIGNIN_HTML = (\".*\");\n", aws_cloudfront_function.edge.code)[0]))) == 1
     error_message = "The sign-in page stores the token under the key the status page reads."
   }
+
+  assert {
+    condition     = !strcontains(file("${path.module}/files/signin.js"), local.status_token_key)
+    error_message = "signin.js takes the token key from local.status_token_key, not a copy of it."
+  }
 }
 
 run "brain_config_names_the_proxy_and_the_log_group" {

@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0] - 2026-12-05
+
+- **Breaking:** the module no longer manages EBS default encryption; a `removed` block drops it from state and leaves the setting on. Before upgrading, declare `aws_ebs_encryption_by_default` in the root and import it (id `default`).
+- Upgrading changes the launch template's user data, so the Auto Scaling group replaces the instance.
+- Planning needs `cloudfront:ListCachePolicies` and `cloudfront:GetCachePolicy`: the managed cache policies are looked up by name.
+- Add `Errors` and `Throttles` alarms on the Converse and weather Lambdas, sent to `alarm_topic_arn`.
+- Pin `terraform-aws-keel` v0.5.0 and `terraform-aws-status-page` v0.13.0; the status key is unchanged. keel's `dns` module no longer takes the `aws.us_east_1` provider.
+- Converse proxy: reuse one client with botocore retries off and a 105 s read timeout, retry up to three attempts only where Bedrock cannot have billed (throttled, unavailable, model not ready, unconnected), and return botocore failures as an error object, logging the class name.
+- `relay-sync` fails on an unreadable ETag, holds a `flock` against a concurrent run and bounds its S3 and pip calls.
+- The boot script stops on a failed instance id read and bounds its metadata requests.
+- Move boot logic to `files/boot.sh`, `/etc/relay/env` to `files/relay.env.tftpl` and the sign-in page to `files/signin.html` and `files/signin.js`; rename the edge function template to `files/edge.js.tftpl`. The sign-in page follows the color scheme.
+- Build ARNs from the current partition and the map bucket policy from a policy document.
+- `examples/minimal` declares EBS default encryption and locks `camosur` 0.6.1 with hashes.
+- CI: check lock file hashes per provider, generate the README module reference with terraform-docs, gate ruff complexity and one language per file, and widen Dependabot and test path coverage.
+
 ## [0.3.0] - 2026-12-03
 
 - Add dedicated non-VPC Open-Meteo proxy Lambda (`${local.name}-weather`, `files/weather.py`) with logs-only IAM, `InvokeWeather` instance permission, and `weather_function` in `brain.json` so `!weather` works from IPv6-only EC2 hosts.

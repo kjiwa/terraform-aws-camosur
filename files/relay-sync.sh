@@ -3,29 +3,27 @@
 # restarts Litestream, the relay and the brain if they run: on first boot they
 # do not, so nothing starts before the database is restored. Needs
 # RELAY_BUCKET in the environment.
-# GNU userland only (AL2023): mv -T, sha256sum and timeout are not POSIX.
+# AL2023 only: flock, mv -T, sha256sum and timeout are not POSIX.
 set -eu
 
 readonly PYTHON="python3.13"
-# RELAY_ROOT and RELAY_LOCK_DIR are overridden only by the tests.
+# RELAY_ROOT and RELAY_LOCK_FILE are overridden only by the tests.
 readonly ROOT="${RELAY_ROOT:-/opt/relay}"
 readonly RELEASES_DIR="$ROOT/releases"
 readonly CURRENT_LINK="$ROOT/current"
 readonly STATE_FILE="$ROOT/state"
-# On tmpfs, so a lock left by a killed run does not outlive a reboot.
-readonly LOCK_DIR="${RELAY_LOCK_DIR:-/run/relay-sync.lock}"
+readonly LOCK_FILE="${RELAY_LOCK_FILE:-/run/relay-sync.lock}"
 readonly S3_TIMEOUT_SECONDS=120
 readonly PIP_TIMEOUT_SECONDS=600
 
 # The boot run and the timer share the release directory and the state file.
+# The kernel drops the lock with the descriptor, however the run ends.
 lock() {
-  if ! mkdir "$LOCK_DIR"; then
-    printf 'relay-sync: cannot take %s; another run holds it\n' "$LOCK_DIR" >&2
+  exec 9>"$LOCK_FILE"
+  if ! flock -n 9; then
+    printf 'relay-sync: cannot take %s; another run holds it\n' "$LOCK_FILE" >&2
     exit 1
   fi
-  trap 'rmdir "$LOCK_DIR"' EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
 }
 
 # Captured first: a pipeline would hide a failed read behind an empty ETag.

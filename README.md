@@ -38,6 +38,7 @@ flowchart LR
 - A public Route 53 hosted zone for `domain_name`. [terraform-aws-keel](https://github.com/kjiwa/terraform-aws-keel)'s `dns` module creates one.
 - An SNS topic ARN for `alarm_topic_arn` (for example from keel's `audit` module).
 - A hash-locked `requirements` string (containing `camosur[bedrock]` and `litestream-bin`) and a `persona` TOML string.
+- EBS default encryption, declared by the caller. The setting is account-wide, so the module does not enable it; declare `aws_ebs_encryption_by_default` in your root, as [examples/minimal](examples/minimal) does. To adopt a setting already in the account, including one that module 0.3.0 or earlier enabled, run `terraform import aws_ebs_encryption_by_default.<name> default` or add an `import` block with `id = "default"`.
 
 ## Quickstart
 

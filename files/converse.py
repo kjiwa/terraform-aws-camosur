@@ -4,18 +4,33 @@ Ships alone as the function zip, so it imports nothing from this repo.
 """
 
 import base64
+import logging
+import time
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import (
+    BotoCoreError,
+    ClientError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+)
 
-# Every attempt and the backoff between them fit the function's 120 s timeout.
+# botocore would also retry a read timeout, billing Bedrock twice. Two connect
+# timeouts, the backoffs and one full attempt fit the function's 120 s timeout.
 CLIENT_CONFIG = Config(
     connect_timeout=3,
-    read_timeout=33,
-    retries={"mode": "standard", "total_max_attempts": 3},
+    read_timeout=105,
+    retries={"total_max_attempts": 1},
 )
 CLIENT = boto3.client("bedrock-runtime", config=CLIENT_CONFIG)
+RETRY_BACKOFF_SECONDS = (1, 2)
+# Failures that Bedrock cannot have billed.
+UNBILLED_CODES = frozenset(
+    {"ThrottlingException", "ServiceUnavailableException", "ModelNotReadyException"}
+)
+UNSENT_ERRORS = (ConnectTimeoutError, EndpointConnectionError)
+LOG = logging.getLogger(__name__)
 ALLOWED_KEYS = frozenset(
     {"modelId", "messages", "system", "inferenceConfig", "toolConfig"}
 )
@@ -66,22 +81,44 @@ def _validate_event(event) -> dict | None:
     return None
 
 
+def _call(event: dict) -> dict:
+    if event.get("action") != "invoke_model":
+        return CLIENT.converse(**event)
+    req = {k: v for k, v in event.items() if k != "action"}
+    resp = CLIENT.invoke_model(**req)
+    return {
+        "body": base64.b64encode(resp["body"].read()).decode("ascii"),
+        "contentType": resp.get("contentType", "application/json"),
+    }
+
+
+def _unbilled(error: Exception) -> bool:
+    if isinstance(error, ClientError):
+        return error.response["Error"]["Code"] in UNBILLED_CODES
+    return isinstance(error, UNSENT_ERRORS)
+
+
+def _call_with_retries(event: dict) -> dict:
+    for backoff in RETRY_BACKOFF_SECONDS:
+        try:
+            return _call(event)
+        except (BotoCoreError, ClientError) as error:
+            if not _unbilled(error):
+                raise
+        time.sleep(backoff)
+    return _call(event)
+
+
 def handler(event, context):
     invalid = _validate_event(event)
     if invalid is not None:
         return invalid
     try:
-        if event.get("action") == "invoke_model":
-            req = {k: v for k, v in event.items() if k != "action"}
-            resp = CLIENT.invoke_model(**req)
-            return {
-                "body": base64.b64encode(resp["body"].read()).decode("ascii"),
-                "contentType": resp.get("contentType", "application/json"),
-            }
-        return CLIENT.converse(**event)
+        return _call_with_retries(event)
     except ClientError as error:
         return {"error": error.response["Error"]}
     except BotoCoreError as error:
-        # The message can quote the request, so only the class is returned.
+        # The message can quote the request, so only the class leaves here.
         code = type(error).__name__
+        LOG.error("bedrock request failed: %s", code)
         return {"error": {"Code": code, "Message": "bedrock request failed"}}

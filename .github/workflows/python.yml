@@ -6,6 +6,8 @@ on:
   pull_request:
     paths:
       - 'files/**'
+      - 'lambda.tf'
+      - 'scripts/check-lock-hashes.awk'
       - 'scripts/check-lock-hashes.sh'
       - 'scripts/install-terraform-docs.sh'
       - 'requirements-dev.txt'
@@ -16,6 +18,8 @@ on:
     branches: [main, master]
     paths:
       - 'files/**'
+      - 'lambda.tf'
+      - 'scripts/check-lock-hashes.awk'
       - 'scripts/check-lock-hashes.sh'
       - 'scripts/install-terraform-docs.sh'
       - 'requirements-dev.txt'
