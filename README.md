@@ -2,7 +2,7 @@
 
 A Terraform module that deploys [camosur](https://github.com/kjiwa/camosur), an IRC chat persona and West Marches D&D game master, on AWS.
 
-The module runs a single Spot EC2 instance over IPv6-only egress (or optional Elastic IPv4 for reverse DNS) with Litestream replicating the SQLite database to a versioned S3 bucket. Because Amazon Bedrock has no IPv6 endpoint, model calls route through a dual-stack Converse proxy Lambda (`files/converse.py`), and an operational status page is served via [terraform-aws-status-page](https://github.com/kjiwa/terraform-aws-status-page).
+The module runs a single Spot EC2 instance over IPv6-only egress (or optional Elastic IPv4 for reverse DNS) with Litestream replicating the SQLite database to a versioned S3 bucket. Because Amazon Bedrock has no IPv6 endpoint, model calls route through a dual-stack Converse proxy Lambda (`files/converse.py`), `!weather` lookups reach the IPv4-only Open-Meteo API through a second Lambda (`files/weather.py`), and an operational status page is served via [terraform-aws-status-page](https://github.com/kjiwa/terraform-aws-status-page).
 
 ## Architecture
 
@@ -24,6 +24,7 @@ flowchart LR
   end
   relay -->|IPv6 / optional EIP| irc[IRC networks]
   brain -->|dual-stack invoke| converse[Converse Lambda] --> bedrock[Amazon Bedrock]
+  brain -->|dual-stack invoke| weather[Weather Lambda] --> openmeteo([Open-Meteo])
   litestream --> databucket[(S3 Data Bucket)]
   apply[terraform apply] --> relaybucket[(S3 Relay Bucket)]
   relaybucket -->|relay-sync timer| asg
@@ -44,7 +45,7 @@ flowchart LR
 
 ```hcl
 module "camosur" {
-  source = "git::https://github.com/kjiwa/terraform-aws-camosur.git?ref=v0.1.0"
+  source = "git::https://github.com/kjiwa/terraform-aws-camosur.git?ref=v0.4.0"
   providers = {
     aws           = aws
     aws.us_east_1 = aws.us_east_1
@@ -93,7 +94,8 @@ module "camosur" {
 ## Security and limits
 
 - `prevent_destroy` on the Litestream data bucket stops `terraform destroy` by design.
-- Default egress is IPv6-only (`443`, `6697`, and `113` when `ident = true`); `reverse_dns = true` provisions an Elastic IP for IPv4 PTR.
+- Egress is IPv6 on `443` and `6697`, plus `443` to S3 through the gateway endpoint. `reverse_dns = true` provisions an Elastic IP for the PTR and adds IPv4 egress on `6697`.
+- The one inbound rule beyond SSH from the endpoint is `113` from the IRC servers of a network with `ident = true`.
 - EC2 Instance Connect Endpoint is the only SSH path; no SSH port is opened to the internet.
 
 ## Contributing and security
@@ -127,6 +129,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | [aws_cloudfront_response_headers_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_response_headers_policy) | resource |
 | [aws_cloudwatch_log_group.converse](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_group) | resource |
 | [aws_cloudwatch_log_group.relay](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_group) | resource |
+| [aws_cloudwatch_log_group.weather](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_group) | resource |
 | [aws_cloudwatch_log_metric_filter.brain_errors](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_metric_filter) | resource |
 | [aws_cloudwatch_log_metric_filter.brain_ticks](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_metric_filter) | resource |
 | [aws_cloudwatch_log_metric_filter.reflect_errors](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_metric_filter) | resource |
@@ -145,10 +148,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | [aws_iam_instance_profile.instance](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_instance_profile) | resource |
 | [aws_iam_role.converse](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role.instance](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role.weather](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role_policy.converse](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy.instance](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
+| [aws_iam_role_policy.weather](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_internet_gateway.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/internet_gateway) | resource |
 | [aws_lambda_function.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function) | resource |
+| [aws_lambda_function.weather](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function) | resource |
 | [aws_launch_template.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/launch_template) | resource |
 | [aws_route.ipv4_egress](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
 | [aws_route.ipv6_egress](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
@@ -192,11 +198,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | [aws_vpc_security_group_ingress_rule.relay_ssh_from_eice](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
 | [random_password.status_key](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/password) | resource |
 | [archive_file.converse](https://registry.terraform.io/providers/hashicorp/archive/latest/docs/data-sources/file) | data source |
+| [archive_file.weather](https://registry.terraform.io/providers/hashicorp/archive/latest/docs/data-sources/file) | data source |
 | [aws_availability_zones.available](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/availability_zones) | data source |
 | [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
+| [aws_cloudfront_cache_policy.caching_disabled](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/cloudfront_cache_policy) | data source |
+| [aws_cloudfront_cache_policy.caching_optimized](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/cloudfront_cache_policy) | data source |
 | [aws_ec2_managed_prefix_list.s3](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/ec2_managed_prefix_list) | data source |
 | [aws_iam_policy_document.bucket](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.data_bucket](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_iam_policy_document.map_bucket](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_partition.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
 | [aws_region.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |
 | [aws_route53_zone.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/route53_zone) | data source |
 | [aws_ssm_parameter.al2023](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/ssm_parameter) | data source |
@@ -213,12 +224,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | disclosure | Default disclosure mode across networks: `auto` appends disclosure\_note when a speaking route's model vendor requires disclosure, and `on` always appends it. | `string` | n/a | yes |
 | disclosure\_note | Default text appended to the realname in parentheses when disclosure applies. | `string` | n/a | yes |
 | domain\_name | Apex domain delegated to the Route 53 zone. | `string` | n/a | yes |
-| networks | IRC networks the relay connects to, keyed by network name; each carries servers and optional nick, realname, owner, ident, botlist, and disclosure overrides. | ```map(object({ servers = list(object({ host = string port = optional(number) tls = optional(bool) fingerprint = optional(string) })) nicks = optional(list(string)) realname = optional(string) ident = optional(bool, false) disclosure = optional(string) disclosure_note = optional(string) owner_masks = optional(list(string)) owner_accounts = optional(list(string), []) sasl_username = optional(string) sasl_password_env = optional(string) botlist = optional(bool, false) maintainer = optional(string) description = optional(string) botlist_commands = optional(list(string)) ignore_prefixes = optional(list(string)) default_chattiness = optional(string) link_titles = optional(bool) }))``` | n/a | yes |
+| networks | IRC networks the relay connects to, keyed by network name; each carries servers and optional nick, realname, owner, ident, botlist, and disclosure overrides. | ```map(object({ servers = list(object({ host = string port = optional(number) tls = optional(bool) fingerprint = optional(string) })) nicks = optional(list(string)) realname = optional(string) ident = optional(bool, false) disclosure = optional(string) disclosure_note = optional(string) owner_masks = optional(list(string)) owner_accounts = optional(list(string), []) sasl_username = optional(string) sasl_password_env = optional(string) botlist = optional(bool, false) maintainer = optional(string) description = optional(string) botlist_commands = optional(list(string)) ignore_prefixes = optional(list(string)) default_chattiness = optional(string) link_titles = optional(bool) calendars = optional(list(string)) }))``` | n/a | yes |
 | owner\_handle | Handle of the owner the brain trusts across all networks. | `string` | n/a | yes |
 | persona | TOML text of the persona.toml configuration uploaded to the relay bucket. | `string` | n/a | yes |
 | requirements | Hash-locked pip requirements text (camosur[bedrock] and litestream-bin) installed on the instance. | `string` | n/a | yes |
-| routes | Brain model routes by name; banter and guard (plus reflection when enabled) are required, west_marches opens the West Marches table, and prices default via genai-prices when omitted. | ```map(object({ model_id = string speaks = bool max_output_tokens = number input_usd_per_mtok = optional(number) output_usd_per_mtok = optional(number) max_context_tokens = optional(number) }))``` | n/a | yes |
+| routes | Brain model routes by name; banter and guard (plus reflection when enabled) are required, west\_marches opens the West Marches table, and prices default via genai-prices when omitted. | ```map(object({ model_id = string speaks = bool max_output_tokens = number input_usd_per_mtok = optional(number) output_usd_per_mtok = optional(number) max_context_tokens = optional(number) }))``` | n/a | yes |
 | timezone | IANA timezone that the brain schedule and daily spend are kept in. | `string` | n/a | yes |
+| calendars | Default cultural observance calendars across networks (US, CA, GB, AU, INTL). | `list(string)` | `[]` | no |
 | catchup | Half-lives for the catch-up remark score: age in hours and later lines in the room. | ```object({ age_half_life_hours = optional(number, 12) lines_half_life = optional(number, 14) })``` | `{}` | no |
 | default\_chattiness | Default chattiness level (0-5 or silent..lively) for newly joined or unset channels. | `string` | `"normal"` | no |
 | ignore\_prefixes | Literal command prefixes ignored by chat when unclaimed by any activity. | `list(string)` | ```[ "!", "." ]``` | no |

@@ -8,7 +8,7 @@ locals {
 
   # Built from known parts, not the parameter's arn: the policies embedding it
   # must not wait on the parameter.
-  status_key_arn = "arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${local.status_key_parameter}"
+  status_key_arn = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${local.status_key_parameter}"
 
   status_plugin_environment = {
     STATUS_KEY_PARAMETER = local.status_key_parameter

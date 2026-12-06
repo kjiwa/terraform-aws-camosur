@@ -5,6 +5,9 @@ mock_provider "aws" {
   mock_data "aws_region" {
     defaults = { region = "us-west-2", name = "us-west-2" }
   }
+  mock_data "aws_partition" {
+    defaults = { partition = "aws" }
+  }
   mock_data "aws_availability_zones" {
     defaults = { names = ["us-west-2a", "us-west-2b"] }
   }
@@ -1149,13 +1152,20 @@ run "map_on_wires_bucket_oac_behavior_and_scoped_iam" {
     }
   }
 
+  # A mock leaves the data source's id null, so only the looked-up names are
+  # testable.
+  assert {
+    condition     = data.aws_cloudfront_cache_policy.caching_optimized.name == "Managed-CachingOptimized" && data.aws_cloudfront_cache_policy.caching_disabled.name == "Managed-CachingDisabled"
+    error_message = "The cache policies are the AWS-managed ones, looked up by name."
+  }
+
   assert {
     condition = (
       length(aws_s3_bucket.map) == 1 &&
       aws_s3_bucket.map[0].bucket == "camosur-map-123456789012" &&
       length(aws_cloudfront_origin_access_control.map) == 1 &&
       anytrue([for o in aws_cloudfront_distribution.this.origin : o.origin_id == "map-s3" && o.origin_access_control_id == "E1MAPOAC12345"]) &&
-      anytrue([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern == "/map/*" && b.target_origin_id == "map-s3" && b.cache_policy_id == "658327ea-f89d-4fab-a63d-7e88639e58f6"]) &&
+      anytrue([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern == "/map/*" && b.target_origin_id == "map-s3"]) &&
       jsondecode(aws_s3_object.brain_config.content).map == {
         url    = "https://example.com/map"
         style  = "plain"
@@ -1208,5 +1218,31 @@ run "proxy_lambda_failures_alarm" {
       alarm.namespace == "AWS/Lambda" && alarm.statistic == "Sum" && alarm.threshold == 1 && alarm.treat_missing_data == "notBreaching" && contains(alarm.alarm_actions, var.alarm_topic_arn)
     ])
     error_message = "One failed or throttled invocation reaches the alarm topic; silence does not."
+  }
+}
+
+run "built_arns_follow_the_partition" {
+  command = plan
+
+  variables {
+    reverse_dns = true
+  }
+
+  override_data {
+    target = data.aws_partition.current
+    values = { partition = "aws-cn" }
+  }
+
+  assert {
+    condition = alltrue([
+      for arn in flatten([
+        [local.status_key_arn],
+        local.bedrock_profile_arns,
+        local.bedrock_profiled_model_arns,
+        local.bedrock_direct_model_arns,
+        [for s in jsondecode(aws_iam_role_policy.instance.policy).Statement : s.Resource if contains(["CompleteLaunchHook", "ClaimElasticIp"], s.Sid)],
+      ]) : startswith(arn, "arn:aws-cn:")
+    ])
+    error_message = "Every ARN the module builds carries the partition of the caller."
   }
 }

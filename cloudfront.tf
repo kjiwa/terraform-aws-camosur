@@ -1,6 +1,12 @@
-locals {
-  cache_policy_caching_disabled = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
 
+data "aws_cloudfront_cache_policy" "caching_optimized" {
+  name = "Managed-CachingOptimized"
+}
+
+locals {
   shell_origin = one([for origin in module.status.origins : origin if !origin.custom_origin])
 
   signin_script = file("${path.module}/files/signin.js")
@@ -19,7 +25,7 @@ resource "aws_cloudfront_function" "edge" {
   runtime = "cloudfront-js-2.0"
   comment = "Apex redirect, sign-in page and 404 for everything else"
   publish = true
-  code = templatefile("${path.module}/files/signin.js.tftpl", {
+  code = templatefile("${path.module}/files/edge.js.tftpl", {
     signin_html = local.signin_html
     signin_csp  = local.signin_csp
   })
@@ -108,7 +114,7 @@ resource "aws_cloudfront_distribution" "this" {
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
     compress               = true
-    cache_policy_id        = local.cache_policy_caching_disabled
+    cache_policy_id        = data.aws_cloudfront_cache_policy.caching_disabled.id
 
     response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
 
@@ -151,7 +157,7 @@ resource "aws_cloudfront_distribution" "this" {
       allowed_methods            = ["GET", "HEAD"]
       cached_methods             = ["GET", "HEAD"]
       compress                   = true
-      cache_policy_id            = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+      cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
       response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
     }
   }

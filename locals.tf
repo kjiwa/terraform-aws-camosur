@@ -189,15 +189,15 @@ locals {
   # Invoking a cross-region profile needs the profile ARN and the foundation
   # model in every region it routes to, the latter only through that profile.
   bedrock_profile_arns = [
-    for id, parts in local.model_parts : "arn:aws:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${id}"
+    for id, parts in local.model_parts : "arn:${data.aws_partition.current.partition}:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${id}"
     if parts.prefix != null
   ]
   bedrock_profiled_model_arns = [
-    for id, parts in local.model_parts : "arn:aws:bedrock:*::foundation-model/${parts.vendor}"
+    for id, parts in local.model_parts : "arn:${data.aws_partition.current.partition}:bedrock:*::foundation-model/${parts.vendor}"
     if parts.prefix != null
   ]
   bedrock_direct_model_arns = [
-    for id, parts in local.model_parts : "arn:aws:bedrock:${data.aws_region.current.region}::foundation-model/${parts.vendor}"
+    for id, parts in local.model_parts : "arn:${data.aws_partition.current.partition}:bedrock:${data.aws_region.current.region}::foundation-model/${parts.vendor}"
     if parts.prefix == null
   ]
 

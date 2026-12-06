@@ -75,7 +75,7 @@ resource "aws_iam_role_policy" "instance" {
         Sid      = "CompleteLaunchHook"
         Effect   = "Allow"
         Action   = "autoscaling:CompleteLifecycleAction"
-        Resource = "arn:aws:autoscaling:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${local.name}-relay"
+        Resource = "arn:${data.aws_partition.current.partition}:autoscaling:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${local.name}-relay"
       },
       {
         Sid      = "ShipRelayLogs"
@@ -98,9 +98,9 @@ resource "aws_iam_role_policy" "instance" {
         Effect = "Allow"
         Action = "ec2:AssociateAddress"
         Resource = [
-          "arn:aws:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:elastic-ip/${local.eip_allocation_id}",
-          "arn:aws:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:instance/*",
-          "arn:aws:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:network-interface/*",
+          "arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:elastic-ip/${local.eip_allocation_id}",
+          "arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:instance/*",
+          "arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:network-interface/*",
         ]
       }] : [],
       [for b in aws_s3_bucket.map : {

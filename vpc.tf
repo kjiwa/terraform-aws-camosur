@@ -8,8 +8,6 @@ data "aws_availability_zones" "available" {
   }
 }
 
-data "aws_region" "current" {}
-
 locals {
   azs = sort(data.aws_availability_zones.available.names)
 
