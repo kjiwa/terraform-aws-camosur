@@ -1,4 +1,4 @@
 # Dev/test-only dependencies. Not shipped.
 pytest==9.2.0
-boto3==1.44.10
+boto3==1.44.18
 moto[s3,ssm]==5.2.6
