@@ -46,7 +46,7 @@ resource "aws_ssm_parameter" "status_key" {
   name             = local.status_key_parameter
   type             = "SecureString"
   value_wo         = ephemeral.random_password.status_key.result
-  value_wo_version = 1
+  value_wo_version = var.status_key_version
 }
 
 module "status" {

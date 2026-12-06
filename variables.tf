@@ -387,3 +387,14 @@ variable "map" {
     error_message = "map.usd_per_image must be positive."
   }
 }
+
+variable "status_key_version" {
+  description = "Version of the status page signing key. Raise it to write a fresh key, which invalidates every issued status link."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.status_key_version >= 1 && floor(var.status_key_version) == var.status_key_version
+    error_message = "status_key_version must be a whole number of at least 1."
+  }
+}
