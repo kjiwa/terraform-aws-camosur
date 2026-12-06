@@ -9,11 +9,11 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-# Both attempts and the backoff between them fit the function's 120 s timeout.
+# Every attempt and the backoff between them fit the function's 120 s timeout.
 CLIENT_CONFIG = Config(
-    connect_timeout=5,
-    read_timeout=50,
-    retries={"mode": "standard", "total_max_attempts": 2},
+    connect_timeout=3,
+    read_timeout=33,
+    retries={"mode": "standard", "total_max_attempts": 3},
 )
 CLIENT = boto3.client("bedrock-runtime", config=CLIENT_CONFIG)
 ALLOWED_KEYS = frozenset(
