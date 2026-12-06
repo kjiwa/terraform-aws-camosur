@@ -642,6 +642,16 @@ run "boot_installs_every_unit_and_waits_for_all_three" {
     condition     = strcontains(base64decode(aws_launch_template.this["x86_64"].user_data), "systemctl enable --now litestream.service relay.service brain.service relay-sync.timer")
     error_message = "Boot enables the three services together; the restore runs first by its ordering."
   }
+
+  assert {
+    condition     = base64decode(regex("readonly RELAY_ENV=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]) == "AWS_DEFAULT_REGION=us-west-2\nAWS_USE_DUALSTACK_ENDPOINT=true\nRELAY_BUCKET=camosur-relay-123456789012\n"
+    error_message = "/etc/relay/env names the region, the dual-stack endpoints and the relay bucket."
+  }
+
+  assert {
+    condition     = alltrue([for template in aws_launch_template.this : length(base64decode(template.user_data)) <= 16384])
+    error_message = "User data stays within the EC2 limit of 16384 bytes."
+  }
 }
 
 run "empty_nicks_are_rejected" {
@@ -911,6 +921,16 @@ run "status_page_is_wired_to_the_brain_and_the_edge" {
   assert {
     condition     = aws_acm_certificate.this.domain_name == var.domain_name && aws_cloudfront_distribution.this.aliases == toset([var.domain_name])
     error_message = "The certificate and the distribution serve the apex."
+  }
+
+  assert {
+    condition     = strcontains(jsondecode(regex("var SIGNIN_CSP = (\".*\");\n", aws_cloudfront_function.edge.code)[0]), "script-src 'sha256-${base64sha256(regex("<script>((?s:.*?))</script>", jsondecode(regex("var SIGNIN_HTML = (\".*\");\n", aws_cloudfront_function.edge.code)[0]))[0])}'")
+    error_message = "The sign-in CSP carries the hash of the script the page serves."
+  }
+
+  assert {
+    condition     = length(regexall("localStorage[.]setItem[(]['\"]${local.status_token_key}['\"]", jsondecode(regex("var SIGNIN_HTML = (\".*\");\n", aws_cloudfront_function.edge.code)[0]))) == 1
+    error_message = "The sign-in page stores the token under the key the status page reads."
   }
 }
 

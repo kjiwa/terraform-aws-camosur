@@ -3,9 +3,8 @@ locals {
 
   shell_origin = one([for origin in module.status.origins : origin if !origin.custom_origin])
 
-  signin_script = "var t=(location.hash.match(/token=([^&]+)/)||[])[1];if(t){localStorage.setItem(${jsonencode(local.status_token_key)},decodeURIComponent(t));location.replace('/status');}else{document.getElementById('m').textContent='Message the bot with: status';}"
-
-  signin_html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Sign in</title></head><body><p id=\"m\">Signing in...</p><script>${local.signin_script}</script></body></html>"
+  signin_script = file("${path.module}/files/signin.js")
+  signin_html   = replace(file("${path.module}/files/signin.html"), "<script></script>", "<script>${local.signin_script}</script>")
 
   # The inline script is allowed by hash and nothing else loads.
   signin_csp = "default-src 'none'; script-src 'sha256-${base64sha256(local.signin_script)}'"

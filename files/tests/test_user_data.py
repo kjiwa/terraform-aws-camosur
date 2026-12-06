@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
-TEMPLATE = Path(__file__).parent.parent / "user_data.sh.tftpl"
+FILES = Path(__file__).parent.parent
+TEMPLATE = FILES / "user_data.sh.tftpl"
+SCRIPT = FILES / "boot.sh"
 SHELLS = ["sh", "dash"]
 STEPS = ["associate_eip", "complete_hook"]
 
@@ -30,9 +32,9 @@ STUBS = {"curl": CURL, "aws": AWS, "sleep": NOOP, "tee": NOOP}
 
 
 def functions():
-    """The rendered script without its call to main."""
-    rendered = re.sub(r"\$\{[a-z_]+\}", "value", TEMPLATE.read_text())
-    return rendered.replace('\nmain "$@"\n', "\n")
+    """The user data as Terraform joins it, without its call to main."""
+    assignments = re.sub(r"\$\{[a-z_]+\}", "value", TEMPLATE.read_text())
+    return assignments + SCRIPT.read_text().replace('\nmain "$@"\n', "\n")
 
 
 @pytest.fixture(params=SHELLS)

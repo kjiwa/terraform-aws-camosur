@@ -67,11 +67,12 @@ resource "aws_launch_template" "this" {
     }
   }
 
-  user_data = base64encode(templatefile("${path.module}/files/user_data.sh.tftpl", {
+  user_data = base64encode(join("", [templatefile("${path.module}/files/user_data.sh.tftpl", {
     region              = data.aws_region.current.region
     bucket              = aws_s3_bucket.this.id
     asg_name            = "${local.name}-relay"
     lifecycle_hook_name = local.lifecycle_hook_name
+    relay_env           = base64encode(local.relay_env)
     sync_script         = base64encode(file("${path.module}/files/relay-sync.sh"))
     eip_allocation_id   = local.eip_allocation_id
     relay_unit          = base64encode(local.relay_unit)
@@ -81,7 +82,7 @@ resource "aws_launch_template" "this" {
     litestream_config   = base64encode(local.litestream_config)
     sync_unit           = base64encode(file("${path.module}/files/relay-sync.service"))
     sync_timer          = base64encode(file("${path.module}/files/relay-sync.timer"))
-  }))
+  }), file("${path.module}/files/boot.sh")]))
 
   metadata_options {
     http_endpoint               = "enabled"

@@ -170,6 +170,11 @@ locals {
 
   database_path = "/var/lib/camosur/camosur.db"
 
+  relay_env = templatefile("${path.module}/files/relay.env.tftpl", {
+    region = data.aws_region.current.region
+    bucket = aws_s3_bucket.this.id
+  })
+
   relay_unit      = templatefile("${path.module}/files/camosur.service.tftpl", { side = "relay", ident = local.any_ident, db_path = local.database_path })
   brain_unit      = templatefile("${path.module}/files/camosur.service.tftpl", { side = "brain", ident = false, db_path = local.database_path })
   restore_unit    = templatefile("${path.module}/files/camosur-restore.service.tftpl", { db_path = local.database_path })
