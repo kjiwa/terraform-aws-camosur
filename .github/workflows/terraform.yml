@@ -78,22 +78,10 @@ jobs:
         run: tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: install terraform-docs
+        run: sh scripts/install-terraform-docs.sh "$RUNNER_TEMP/bin" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
-      - name: validate examples
-        run: |
-          for example in examples/*/; do
-            terraform -chdir="$example" init -backend=false -input=false
-            terraform -chdir="$example" validate
-          done
-      - name: terraform test
-        run: |
-          terraform init -backend=false -input=false
-          terraform test
+      - name: validate examples and terraform test
+        run: sh scripts/ci-terraform.sh
       - name: check lock file platform coverage
-        run: |
-          for lock in examples/*/.terraform.lock.hcl; do
-            providers=$(grep -c '^provider "' "$lock")
-            hashes=$(grep -c '^    "h1:' "$lock")
-            [ "$hashes" -ge $((providers * 3)) ] ||
-              { echo "::error file=$lock::expected at least 3 h1 hashes per provider ($providers providers), found $hashes"; exit 1; }
-          done
+        run: sh scripts/check-lock-hashes.sh examples/*/.terraform.lock.hcl

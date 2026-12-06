@@ -1,7 +1,7 @@
 name: ci
 
-# Terraform config scanning (trivy) on PRs and pushes to the default branch;
-# secret scanning (gitleaks) runs in privacy.yml.
+# One-language check and Terraform config scanning (trivy) on PRs and pushes to
+# the default branch; secret scanning (gitleaks) runs in privacy.yml.
 
 on:
   pull_request:
@@ -20,11 +20,17 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  one-language:
+    uses: kjiwa/.github/.github/workflows/one-language.yml@ab5c1e5b2b924d92161576794f1a3009204953e3 # main
+
   checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # Public module repos triage their own findings in their own .trivyignore.
+          TRIVY_TF_EXCLUDE_DOWNLOADED_MODULES: true
         with:
           scan-type: config
           scan-ref: .

@@ -8,7 +8,7 @@ locals {
 
   # Built from known parts, not the parameter's arn: the policies embedding it
   # must not wait on the parameter.
-  status_key_arn = "arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${local.status_key_parameter}"
+  status_key_arn = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${local.status_key_parameter}"
 
   status_plugin_environment = {
     STATUS_KEY_PARAMETER = local.status_key_parameter
@@ -47,7 +47,7 @@ resource "aws_ssm_parameter" "status_key" {
 }
 
 module "status" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=ac831c8ba10dadafa220baffa0cd642fdbe3cd1d" # v0.11.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=ed7d8cfb428b70b25d6a72e1049242415e07f2b9" # v0.13.0
 
   name_prefix      = local.name
   icon_svg         = file("${path.module}/files/logo.svg")

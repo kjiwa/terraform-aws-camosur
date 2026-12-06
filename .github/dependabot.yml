@@ -10,7 +10,15 @@ updates:
     schedule:
       interval: weekly
 
+  # The root's updates are its module refs; the versions.tf floors stay broad.
   - package-ecosystem: terraform
-    directory: /examples/minimal
+    directories:
+      - /
+      - /examples/minimal
     schedule:
       interval: weekly
+
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: monthly

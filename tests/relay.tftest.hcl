@@ -5,6 +5,9 @@ mock_provider "aws" {
   mock_data "aws_region" {
     defaults = { region = "us-west-2", name = "us-west-2" }
   }
+  mock_data "aws_partition" {
+    defaults = { partition = "aws" }
+  }
   mock_data "aws_availability_zones" {
     defaults = { names = ["us-west-2a", "us-west-2b"] }
   }
@@ -642,6 +645,16 @@ run "boot_installs_every_unit_and_waits_for_all_three" {
     condition     = strcontains(base64decode(aws_launch_template.this["x86_64"].user_data), "systemctl enable --now litestream.service relay.service brain.service relay-sync.timer")
     error_message = "Boot enables the three services together; the restore runs first by its ordering."
   }
+
+  assert {
+    condition     = base64decode(regex("readonly RELAY_ENV=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]) == "AWS_DEFAULT_REGION=us-west-2\nAWS_USE_DUALSTACK_ENDPOINT=true\nRELAY_BUCKET=camosur-relay-123456789012\n"
+    error_message = "/etc/relay/env names the region, the dual-stack endpoints and the relay bucket."
+  }
+
+  assert {
+    condition     = alltrue([for template in aws_launch_template.this : length(base64decode(template.user_data)) <= 16384])
+    error_message = "User data stays within the EC2 limit of 16384 bytes."
+  }
 }
 
 run "empty_nicks_are_rejected" {
@@ -912,6 +925,21 @@ run "status_page_is_wired_to_the_brain_and_the_edge" {
     condition     = aws_acm_certificate.this.domain_name == var.domain_name && aws_cloudfront_distribution.this.aliases == toset([var.domain_name])
     error_message = "The certificate and the distribution serve the apex."
   }
+
+  assert {
+    condition     = strcontains(jsondecode(regex("var SIGNIN_CSP = (\".*\");\n", aws_cloudfront_function.edge.code)[0]), "script-src 'sha256-${base64sha256(regex("<script>((?s:.*?))</script>", jsondecode(regex("var SIGNIN_HTML = (\".*\");\n", aws_cloudfront_function.edge.code)[0]))[0])}'")
+    error_message = "The sign-in CSP carries the hash of the script the page serves."
+  }
+
+  assert {
+    condition     = length(regexall("localStorage[.]setItem[(]['\"]${local.status_token_key}['\"]", jsondecode(regex("var SIGNIN_HTML = (\".*\");\n", aws_cloudfront_function.edge.code)[0]))) == 1
+    error_message = "The sign-in page stores the token under the key the status page reads."
+  }
+
+  assert {
+    condition     = !strcontains(file("${path.module}/files/signin.js"), local.status_token_key)
+    error_message = "signin.js takes the token key from local.status_token_key, not a copy of it."
+  }
 }
 
 run "brain_config_names_the_proxy_and_the_log_group" {
@@ -1129,13 +1157,20 @@ run "map_on_wires_bucket_oac_behavior_and_scoped_iam" {
     }
   }
 
+  # A mock leaves the data source's id null, so only the looked-up names are
+  # testable.
+  assert {
+    condition     = data.aws_cloudfront_cache_policy.caching_optimized.name == "Managed-CachingOptimized" && data.aws_cloudfront_cache_policy.caching_disabled.name == "Managed-CachingDisabled"
+    error_message = "The cache policies are the AWS-managed ones, looked up by name."
+  }
+
   assert {
     condition = (
       length(aws_s3_bucket.map) == 1 &&
       aws_s3_bucket.map[0].bucket == "camosur-map-123456789012" &&
       length(aws_cloudfront_origin_access_control.map) == 1 &&
       anytrue([for o in aws_cloudfront_distribution.this.origin : o.origin_id == "map-s3" && o.origin_access_control_id == "E1MAPOAC12345"]) &&
-      anytrue([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern == "/map/*" && b.target_origin_id == "map-s3" && b.cache_policy_id == "658327ea-f89d-4fab-a63d-7e88639e58f6"]) &&
+      anytrue([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern == "/map/*" && b.target_origin_id == "map-s3"]) &&
       jsondecode(aws_s3_object.brain_config.content).map == {
         url    = "https://example.com/map"
         style  = "plain"
@@ -1164,4 +1199,55 @@ run "map_generated_requires_image_model" {
   }
 
   expect_failures = [var.map]
+}
+
+run "proxy_lambda_failures_alarm" {
+  command = plan
+
+  assert {
+    condition = toset([
+      for alarm in aws_cloudwatch_metric_alarm.proxy_failures :
+      "${alarm.dimensions.FunctionName}:${alarm.metric_name}"
+      ]) == toset([
+      "camosur-converse:Errors",
+      "camosur-converse:Throttles",
+      "camosur-weather:Errors",
+      "camosur-weather:Throttles",
+    ])
+    error_message = "Each proxy function alarms on Errors and on Throttles."
+  }
+
+  assert {
+    condition = alltrue([
+      for alarm in aws_cloudwatch_metric_alarm.proxy_failures :
+      alarm.namespace == "AWS/Lambda" && alarm.statistic == "Sum" && alarm.threshold == 1 && alarm.treat_missing_data == "notBreaching" && contains(alarm.alarm_actions, var.alarm_topic_arn)
+    ])
+    error_message = "One failed or throttled invocation reaches the alarm topic; silence does not."
+  }
+}
+
+run "built_arns_follow_the_partition" {
+  command = plan
+
+  variables {
+    reverse_dns = true
+  }
+
+  override_data {
+    target = data.aws_partition.current
+    values = { partition = "aws-cn" }
+  }
+
+  assert {
+    condition = alltrue([
+      for arn in flatten([
+        [local.status_key_arn],
+        local.bedrock_profile_arns,
+        local.bedrock_profiled_model_arns,
+        local.bedrock_direct_model_arns,
+        [for s in jsondecode(aws_iam_role_policy.instance.policy).Statement : s.Resource if contains(["CompleteLaunchHook", "ClaimElasticIp"], s.Sid)],
+      ]) : startswith(arn, "arn:aws-cn:")
+    ])
+    error_message = "Every ARN the module builds carries the partition of the caller."
+  }
 }

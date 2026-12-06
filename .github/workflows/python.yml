@@ -1,19 +1,29 @@
 name: python
 
-# Converse proxy and status plugin tests (pytest). No AWS credentials are needed.
+# Lambda, status plugin, shell script and lock file tests (pytest). No AWS credentials are needed.
 
 on:
   pull_request:
     paths:
       - 'files/**'
+      - 'lambda.tf'
+      - 'scripts/check-lock-hashes.awk'
+      - 'scripts/check-lock-hashes.sh'
+      - 'scripts/install-terraform-docs.sh'
       - 'requirements-dev.txt'
+      - 'examples/minimal/requirements.txt'
       - 'pyproject.toml'
       - '.github/workflows/python.yml'
   push:
     branches: [main, master]
     paths:
       - 'files/**'
+      - 'lambda.tf'
+      - 'scripts/check-lock-hashes.awk'
+      - 'scripts/check-lock-hashes.sh'
+      - 'scripts/install-terraform-docs.sh'
       - 'requirements-dev.txt'
+      - 'examples/minimal/requirements.txt'
       - 'pyproject.toml'
       - '.github/workflows/python.yml'
   workflow_dispatch:

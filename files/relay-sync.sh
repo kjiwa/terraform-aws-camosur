@@ -3,28 +3,45 @@
 # restarts Litestream, the relay and the brain if they run: on first boot they
 # do not, so nothing starts before the database is restored. Needs
 # RELAY_BUCKET in the environment.
-# GNU userland only (AL2023): mv -T and sha256sum are not POSIX.
+# AL2023 only: flock, mv -T, sha256sum and timeout are not POSIX.
 set -eu
 
 readonly PYTHON="python3.13"
-readonly RELEASES_DIR="/opt/relay/releases"
-readonly CURRENT_LINK="/opt/relay/current"
-readonly STATE_FILE="/opt/relay/state"
+# RELAY_ROOT and RELAY_LOCK_FILE are overridden only by the tests.
+readonly ROOT="${RELAY_ROOT:-/opt/relay}"
+readonly RELEASES_DIR="$ROOT/releases"
+readonly CURRENT_LINK="$ROOT/current"
+readonly STATE_FILE="$ROOT/state"
+readonly LOCK_FILE="${RELAY_LOCK_FILE:-/run/relay-sync.lock}"
+readonly S3_TIMEOUT_SECONDS=120
+readonly PIP_TIMEOUT_SECONDS=600
 
+# The boot run and the timer share the release directory and the state file.
+# The kernel drops the lock with the descriptor, however the run ends.
+lock() {
+  exec 9>"$LOCK_FILE"
+  if ! flock -n 9; then
+    printf 'relay-sync: cannot take %s; another run holds it\n' "$LOCK_FILE" >&2
+    exit 1
+  fi
+}
+
+# Captured first: a pipeline would hide a failed read behind an empty ETag.
 etag() {
-  aws s3api head-object --bucket "$RELAY_BUCKET" --key "$1" --query ETag --output text | tr -d '"'
+  _etag_raw="$(timeout "$S3_TIMEOUT_SECONDS" aws s3api head-object --bucket "$RELAY_BUCKET" --key "$1" --query ETag --output text)" || return 1
+  printf '%s\n' "$_etag_raw" | tr -d '"'
 }
 
 release_id() {
-  _release_requirements="$(etag relay/requirements.txt)"
-  _release_relay_config="$(etag config/relay.json)"
-  _release_brain_config="$(etag config/brain.json)"
-  _release_persona="$(etag config/persona.toml)"
+  _release_requirements="$(etag relay/requirements.txt)" || return 1
+  _release_relay_config="$(etag config/relay.json)" || return 1
+  _release_brain_config="$(etag config/brain.json)" || return 1
+  _release_persona="$(etag config/persona.toml)" || return 1
   printf '%s%s%s%s' "$_release_requirements" "$_release_relay_config" "$_release_brain_config" "$_release_persona" | sha256sum | cut -c1-16
 }
 
 fetch() {
-  aws s3 cp --only-show-errors "s3://$RELAY_BUCKET/$1" "$2"
+  timeout "$S3_TIMEOUT_SECONDS" aws s3 cp --only-show-errors "s3://$RELAY_BUCKET/$1" "$2"
 }
 
 build_release() {
@@ -36,7 +53,7 @@ build_release() {
   fetch config/brain.json "$_build_dir/brain.json"
   fetch config/persona.toml "$_build_dir/persona.toml"
   "$PYTHON" -m venv "$_build_dir/venv"
-  "$_build_dir/venv/bin/pip" install --quiet --require-hashes -r "$_build_dir/requirements.txt"
+  timeout "$PIP_TIMEOUT_SECONDS" "$_build_dir/venv/bin/pip" install --quiet --require-hashes -r "$_build_dir/requirements.txt"
 }
 
 activate() {
@@ -56,6 +73,7 @@ prune_releases() {
 
 main() {
   : "${RELAY_BUCKET:?}"
+  lock
   _main_id="$(release_id)"
   _main_previous=""
   if [ -f "$STATE_FILE" ]; then

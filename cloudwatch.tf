@@ -3,7 +3,7 @@
 # including an instance refresh. Ten bad minutes alarm, as the relay's
 # reconnects span several.
 module "availability" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/availability?ref=ac831c8ba10dadafa220baffa0cd642fdbe3cd1d" # v0.11.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/availability?ref=ed7d8cfb428b70b25d6a72e1049242415e07f2b9" # v0.13.0
 
   name_prefix      = local.name
   metric_namespace = local.name
@@ -17,7 +17,7 @@ module "availability" {
 }
 
 module "host_alarms" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/host-alarms?ref=ac831c8ba10dadafa220baffa0cd642fdbe3cd1d" # v0.11.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/host-alarms?ref=ed7d8cfb428b70b25d6a72e1049242415e07f2b9" # v0.13.0
 
   name_prefix                       = local.name
   metric_namespace                  = local.name
@@ -53,6 +53,24 @@ resource "aws_cloudwatch_metric_alarm" "spend_hard" {
   evaluation_periods  = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   threshold           = var.budget.usd_per_day
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [var.alarm_topic_arn]
+  ok_actions          = [var.alarm_topic_arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "proxy_failures" {
+  for_each = local.proxy_failure_alarms
+
+  alarm_name          = "${each.value.function_name}-${lower(each.value.metric_name)}"
+  alarm_description   = "${each.value.function_name} reported Lambda ${each.value.metric_name}."
+  namespace           = "AWS/Lambda"
+  metric_name         = each.value.metric_name
+  dimensions          = { FunctionName = each.value.function_name }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
   treat_missing_data  = "notBreaching"
   alarm_actions       = [var.alarm_topic_arn]
   ok_actions          = [var.alarm_topic_arn]

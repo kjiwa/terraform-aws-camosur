@@ -18,6 +18,19 @@ locals {
   # Literal, not read from the hook: user_data names it.
   lifecycle_hook_name = "launching"
 
+  proxy_functions = {
+    converse = aws_lambda_function.this.function_name
+    weather  = aws_lambda_function.weather.function_name
+  }
+
+  proxy_failure_alarms = {
+    for pair in setproduct(["converse", "weather"], ["Errors", "Throttles"]) :
+    "${pair[0]}-${lower(pair[1])}" => {
+      function_name = local.proxy_functions[pair[0]]
+      metric_name   = pair[1]
+    }
+  }
+
   # Shared by the ASG's refresh and the ami-updater's. The group holds one
   # instance and Litestream allows one writer, so a refresh stops the old
   # instance before it starts the new.
@@ -157,6 +170,11 @@ locals {
 
   database_path = "/var/lib/camosur/camosur.db"
 
+  relay_env = templatefile("${path.module}/files/relay.env.tftpl", {
+    region = data.aws_region.current.region
+    bucket = aws_s3_bucket.this.id
+  })
+
   relay_unit      = templatefile("${path.module}/files/camosur.service.tftpl", { side = "relay", ident = local.any_ident, db_path = local.database_path })
   brain_unit      = templatefile("${path.module}/files/camosur.service.tftpl", { side = "brain", ident = false, db_path = local.database_path })
   restore_unit    = templatefile("${path.module}/files/camosur-restore.service.tftpl", { db_path = local.database_path })
@@ -171,15 +189,15 @@ locals {
   # Invoking a cross-region profile needs the profile ARN and the foundation
   # model in every region it routes to, the latter only through that profile.
   bedrock_profile_arns = [
-    for id, parts in local.model_parts : "arn:aws:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${id}"
+    for id, parts in local.model_parts : "arn:${data.aws_partition.current.partition}:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${id}"
     if parts.prefix != null
   ]
   bedrock_profiled_model_arns = [
-    for id, parts in local.model_parts : "arn:aws:bedrock:*::foundation-model/${parts.vendor}"
+    for id, parts in local.model_parts : "arn:${data.aws_partition.current.partition}:bedrock:*::foundation-model/${parts.vendor}"
     if parts.prefix != null
   ]
   bedrock_direct_model_arns = [
-    for id, parts in local.model_parts : "arn:aws:bedrock:${data.aws_region.current.region}::foundation-model/${parts.vendor}"
+    for id, parts in local.model_parts : "arn:${data.aws_partition.current.partition}:bedrock:${data.aws_region.current.region}::foundation-model/${parts.vendor}"
     if parts.prefix == null
   ]
 

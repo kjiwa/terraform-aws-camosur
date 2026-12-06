@@ -32,43 +32,49 @@ def _error(code: str, message: str) -> dict:
     return {"error": {"Code": code, "Message": message}}
 
 
+def _geocode_url(event: dict) -> tuple[str | None, dict | None]:
+    query = event.get("query")
+    if not isinstance(query, str):
+        return None, _error("ValidationException", "query must be a string")
+    cleaned = " ".join(query.split())
+    if (
+        not cleaned
+        or len(cleaned) > MAX_QUERY_CHARS
+        or any(ord(ch) < 32 or ch == "\x7f" for ch in cleaned)
+    ):
+        return None, _error(
+            "ValidationException", "query must be a valid non-empty string"
+        )
+    return GEOCODE_URL.format(query=quote(cleaned, safe="")), None
+
+
+def _forecast_url(event: dict) -> tuple[str | None, dict | None]:
+    lat = event.get("latitude")
+    lon = event.get("longitude")
+    if (
+        isinstance(lat, bool)
+        or isinstance(lon, bool)
+        or not isinstance(lat, int | float)
+        or not isinstance(lon, int | float)
+    ):
+        return None, _error(
+            "ValidationException", "latitude and longitude must be numbers"
+        )
+    lat_f = float(lat)
+    lon_f = float(lon)
+    if not (-90.0 <= lat_f <= 90.0) or not (-180.0 <= lon_f <= 180.0):
+        return None, _error("ValidationException", "latitude or longitude out of range")
+    return FORECAST_URL.format(lat=lat_f, lon=lon_f), None
+
+
 def _build_url(event) -> tuple[str | None, dict | None]:
     if not isinstance(event, dict):
         return None, _error("ValidationException", "event must be a JSON object")
     action = event.get("action")
     if action == "geocode":
-        query = event.get("query")
-        if not isinstance(query, str):
-            return None, _error("ValidationException", "query must be a string")
-        cleaned = " ".join(query.split())
-        if (
-            not cleaned
-            or len(cleaned) > MAX_QUERY_CHARS
-            or any(ord(ch) < 32 or ch == "\x7f" for ch in cleaned)
-        ):
-            return None, _error(
-                "ValidationException", "query must be a valid non-empty string"
-            )
-        return GEOCODE_URL.format(query=quote(cleaned, safe="")), None
+        return _geocode_url(event)
     if action == "forecast":
-        lat = event.get("latitude")
-        lon = event.get("longitude")
-        if (
-            isinstance(lat, bool)
-            or isinstance(lon, bool)
-            or not isinstance(lat, int | float)
-            or not isinstance(lon, int | float)
-        ):
-            return None, _error(
-                "ValidationException", "latitude and longitude must be numbers"
-            )
-        lat_f = float(lat)
-        lon_f = float(lon)
-        if not (-90.0 <= lat_f <= 90.0) or not (-180.0 <= lon_f <= 180.0):
-            return None, _error(
-                "ValidationException", "latitude or longitude out of range"
-            )
-        return FORECAST_URL.format(lat=lat_f, lon=lon_f), None
+        return _forecast_url(event)
     return None, _error("ValidationException", f"unsupported action: {action!r}")
 
 
