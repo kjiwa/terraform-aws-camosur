@@ -16,9 +16,12 @@ repos:
       - id: terraform_tflint
         args:
           - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
-      - id: terraform_docs
-        args:
-          - --args=--config=.terraform-docs.yml
+
+  - repo: https://github.com/terraform-docs/terraform-docs
+    rev: 9d4455198941806aa02ec14369de030cda2c2b59 # v0.24.0
+    hooks:
+      - id: terraform-docs-go
+        args: [--config=.terraform-docs.yml, .]
         files: ^([^/]+\.tf|\.terraform-docs\.yml|README\.md)$
 
   - repo: https://github.com/shellcheck-py/shellcheck-py

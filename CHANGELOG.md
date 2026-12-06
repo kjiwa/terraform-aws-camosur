@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0] - 2026-12-05
+
+- **Breaking:** the status key is write-only and leaves state. Upgrading writes a fresh key once, so status links issued before it stop working; users request new ones. Raise the new `status_key_version` (default 1) to rotate it again. `random` 3.7 or later is required.
+- Add a `model-errors` alarm on the brain's `converse result=error` warning (camosur 0.6.2 or later), sent to `alarm_topic_arn`.
+- The `terraform-docs` pre-commit hook installs itself; `terraform-docs` no longer needs to be on `PATH`.
+
 ## [0.4.0] - 2026-12-05
 
 - **Breaking:** the module no longer manages EBS default encryption; a `removed` block drops it from state and leaves the setting on. Before upgrading, declare `aws_ebs_encryption_by_default` in the root and import it (id `default`).
