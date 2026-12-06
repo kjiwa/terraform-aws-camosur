@@ -1,16 +1,12 @@
 module "dns" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/dns?ref=776cb13e59262cd8e771c5cfc5b3a7a434a1ec59" # v0.4.0
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/dns?ref=468f70d4badd254fb0bad2c5557c80c39a7f05ce" # v0.5.0
 
   name_prefix = "camosur"
   domains     = { (var.domain_name) = { dnssec = true } }
 }
 
 module "audit" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/audit?ref=776cb13e59262cd8e771c5cfc5b3a7a434a1ec59" # v0.4.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/audit?ref=468f70d4badd254fb0bad2c5557c80c39a7f05ce" # v0.5.0
 
   name_prefix            = "camosur"
   metric_namespace       = "CamosurAudit"
@@ -20,7 +16,7 @@ module "audit" {
 }
 
 module "finops" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/finops?ref=776cb13e59262cd8e771c5cfc5b3a7a434a1ec59" # v0.4.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/finops?ref=468f70d4badd254fb0bad2c5557c80c39a7f05ce" # v0.5.0
 
   name_prefix        = "camosur"
   alert_email        = var.alert_email
