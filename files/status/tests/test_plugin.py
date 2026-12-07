@@ -132,7 +132,7 @@ def test_the_plugin_needs_no_table_or_budget_settings(published, monkeypatch):
 
 
 def test_authenticate_denies_when_the_key_cannot_be_read(monkeypatch):
-    monkeypatch.setattr(plugin, "_key", None)
+    monkeypatch.setattr(signing, "_key", None)
     monkeypatch.setenv("STATUS_KEY_PARAMETER", "/missing")
 
     assert plugin.authenticate({"x-camosur-token": "1.abc"}) is None
@@ -148,8 +148,8 @@ def test_load_key_refreshes_after_ttl(key_parameter, key, now, monkeypatch):
         Type="SecureString",
         Overwrite=True,
     )
-    monkeypatch.setattr(plugin.time, "time", lambda: now + plugin.KEY_TTL_SECONDS - 1)
+    monkeypatch.setattr(plugin.time, "time", lambda: now + signing.KEY_TTL_SECONDS - 1)
     assert plugin.load_key() == key
 
-    monkeypatch.setattr(plugin.time, "time", lambda: now + plugin.KEY_TTL_SECONDS)
+    monkeypatch.setattr(plugin.time, "time", lambda: now + signing.KEY_TTL_SECONDS)
     assert plugin.load_key() == b"rotated-key"
