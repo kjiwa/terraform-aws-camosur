@@ -1,0 +1,22 @@
+timezone = ${jsonencode(timezone)}
+bedrock_region = ${jsonencode(region)}
+
+%{ for name, hosts in networks ~}
+[networks.${jsonencode(name)}]
+servers = [%{ for host in hosts ~}{ host = ${jsonencode(host)} }, %{ endfor ~}]
+
+%{ endfor ~}
+%{ for name, route in routes ~}
+[routes.${jsonencode(name)}]
+%{ for key, value in route ~}
+${key} = ${jsonencode(value)}
+%{ endfor ~}
+
+%{ endfor ~}
+[reflection]
+enabled = ${reflection_enabled}
+
+[review]
+%{ for key, value in review ~}
+${key} = ${jsonencode(value)}
+%{ endfor ~}

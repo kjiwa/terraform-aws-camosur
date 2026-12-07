@@ -18,13 +18,16 @@ locals {
   # Literal, not read from the hook: user_data names it.
   lifecycle_hook_name = "launching"
 
-  proxy_functions = {
-    converse = aws_lambda_function.this.function_name
-    weather  = aws_lambda_function.weather.function_name
-  }
+  proxy_functions = merge(
+    {
+      converse = aws_lambda_function.this.function_name
+      weather  = aws_lambda_function.weather.function_name
+    },
+    var.review != null ? { review = aws_lambda_function.review[0].function_name } : {},
+  )
 
   proxy_failure_alarms = {
-    for pair in setproduct(["converse", "weather"], ["Errors", "Throttles"]) :
+    for pair in setproduct(keys(local.proxy_functions), ["Errors", "Throttles"]) :
     "${pair[0]}-${lower(pair[1])}" => {
       function_name = local.proxy_functions[pair[0]]
       metric_name   = pair[1]
@@ -39,6 +42,9 @@ locals {
     max_healthy_percentage = 100
     instance_warmup        = 30
   }
+
+  # The brain's chattiness levels, quietest first.
+  chattiness_names = ["silent", "shy", "quiet", "normal", "chatty", "lively"]
 
   # Vendors whose terms require disclosing that the speaker is an AI.
   disclosure_vendors = ["anthropic", "meta"]
@@ -108,6 +114,19 @@ locals {
     log_group = aws_cloudwatch_log_group.relay.name
   })
 
+  brain_routes = {
+    for name, route in var.routes : name => merge(
+      {
+        model_id          = route.model_id
+        speaks            = route.speaks
+        max_output_tokens = route.max_output_tokens
+      },
+      route.input_usd_per_mtok != null ? { input_usd_per_mtok = route.input_usd_per_mtok } : {},
+      route.output_usd_per_mtok != null ? { output_usd_per_mtok = route.output_usd_per_mtok } : {},
+      route.max_context_tokens != null ? { max_context_tokens = route.max_context_tokens } : {},
+    )
+  }
+
   brain_config = jsonencode(merge({
     timezone           = var.timezone
     owner_handle       = var.owner_handle
@@ -132,22 +151,11 @@ locals {
     bedrock_function = aws_lambda_function.this.function_name
     weather_function = aws_lambda_function.weather.function_name
     log_group        = aws_cloudwatch_log_group.relay.name
-    routes = {
-      for name, route in var.routes : name => merge(
-        {
-          model_id          = route.model_id
-          speaks            = route.speaks
-          max_output_tokens = route.max_output_tokens
-        },
-        route.input_usd_per_mtok != null ? { input_usd_per_mtok = route.input_usd_per_mtok } : {},
-        route.output_usd_per_mtok != null ? { output_usd_per_mtok = route.output_usd_per_mtok } : {},
-        route.max_context_tokens != null ? { max_context_tokens = route.max_context_tokens } : {},
-      )
-    }
-    budget     = var.budget
-    catchup    = var.catchup
-    slap       = var.slap
-    reflection = var.reflection
+    routes           = local.brain_routes
+    budget           = var.budget
+    catchup          = var.catchup
+    slap             = var.slap
+    reflection       = var.reflection
     status = {
       url       = "https://${var.domain_name}"
       parameter = local.status_key_parameter
@@ -166,6 +174,8 @@ locals {
         usd_per_image = var.map.usd_per_image
       } : {},
     )
+    } : {}, var.review != null ? {
+    review = merge(local.review_settings, { bucket = aws_s3_bucket.data.id })
   } : {}))
 
   database_path = "/var/lib/camosur/camosur.db"
@@ -188,18 +198,41 @@ locals {
 
   # Invoking a cross-region profile needs the profile ARN and the foundation
   # model in every region it routes to, the latter only through that profile.
-  bedrock_profile_arns = [
-    for id, parts in local.model_parts : "arn:${data.aws_partition.current.partition}:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${id}"
+  bedrock_profile_arns = {
+    for id, parts in local.model_parts : id => "arn:${data.aws_partition.current.partition}:bedrock:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${id}"
     if parts.prefix != null
-  ]
-  bedrock_profiled_model_arns = [
-    for id, parts in local.model_parts : "arn:${data.aws_partition.current.partition}:bedrock:*::foundation-model/${parts.vendor}"
+  }
+  bedrock_profiled_model_arns = {
+    for id, parts in local.model_parts : id => "arn:${data.aws_partition.current.partition}:bedrock:*::foundation-model/${parts.vendor}"
     if parts.prefix != null
-  ]
-  bedrock_direct_model_arns = [
-    for id, parts in local.model_parts : "arn:${data.aws_partition.current.partition}:bedrock:${data.aws_region.current.region}::foundation-model/${parts.vendor}"
+  }
+  bedrock_direct_model_arns = {
+    for id, parts in local.model_parts : id => "arn:${data.aws_partition.current.partition}:bedrock:${data.aws_region.current.region}::foundation-model/${parts.vendor}"
     if parts.prefix == null
-  ]
+  }
+
+  # camosur loads a full camosur.toml, so the judge's config carries every route
+  # and a network stub; only the review route and the [review] table are used.
+  review_model_id = try(var.routes["review"].model_id, null)
+
+  # try, not a conditional: `? {} : {...}` would unify the numbers to strings.
+  review_settings = try({
+    checks_per_day      = var.review.checks_per_day
+    trust               = var.review.trust
+    max_calls           = var.review.max_calls
+    requests_per_minute = var.review.requests_per_minute
+    chattiness_floor    = lower(trimspace(var.review.chattiness_floor))
+    chattiness_ceiling  = lower(trimspace(var.review.chattiness_ceiling))
+  }, {})
+
+  review_config = templatefile("${path.module}/files/review.toml.tftpl", {
+    timezone           = var.timezone
+    region             = data.aws_region.current.region
+    networks           = { for name, net in var.networks : name => [for server in net.servers : server.host] }
+    routes             = local.brain_routes
+    reflection_enabled = var.reflection.enabled
+    review             = local.review_settings
+  })
 
   eip_allocation_id = var.reverse_dns ? aws_eip.this[0].id : ""
 }
