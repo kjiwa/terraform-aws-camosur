@@ -137,12 +137,37 @@ def test_a_missing_run_is_not_found():
     assert response["statusCode"] == 404
 
 
-def test_the_unreadable_key_is_forbidden(monkeypatch):
+def test_an_unreadable_key_is_unavailable_not_forbidden(monkeypatch):
     monkeypatch.setenv("STATUS_KEY_PARAMETER", "/missing")
 
     response = review_page.handler(request(t=token(f"review/{RUN}")), None)
 
+    assert response["statusCode"] == 503
+    assert "expired" not in response["body"]
+
+
+def test_head_returns_the_headers_without_a_body():
+    response = review_page.handler(
+        request(t=token(f"review/{RUN}"), method="HEAD"), None
+    )
+
+    assert response["statusCode"] == 200
+    assert response["body"] == ""
+    assert response["headers"]["Content-Type"] == "text/html; charset=utf-8"
+
+
+def test_head_with_a_bad_token_is_forbidden():
+    response = review_page.handler(request(t="1.2", method="HEAD"), None)
+
     assert response["statusCode"] == 403
+
+
+def test_a_report_over_the_response_limit_is_refused(monkeypatch):
+    monkeypatch.setattr(review_page, "MAX_REPORT_BYTES", len(HTML) - 1)
+
+    response = review_page.handler(request(t=token(f"review/{RUN}")), None)
+
+    assert response["statusCode"] == 413
 
 
 def test_the_query_string_is_never_logged(caplog):

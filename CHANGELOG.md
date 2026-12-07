@@ -5,6 +5,7 @@
 - With `review` set, serve each run's report at `/review/<run>` on the distribution: a `${name}-review-page` Lambda (function URL with `AWS_IAM` behind OAC, with the `InvokeFunctionUrl` and `InvokeFunction` grants), an origin `review-page`, and a `/review/*` behavior that forwards only the query string `t`. The link is `?t=<expiry>.<hex HMAC-SHA256>` under the status key, and short enough for one IRC message.
 - Signed links take an optional scope. The HMAC message is `<scope>\n<expiry>`, or `<expiry>` with no scope, so status tokens are unchanged and a status token does not open a review run. The review page requires scope `review/<run>`; camosur 0.10.2 or later issues it.
 - `files/status/signing.py` owns the cached status key read, shared by the status plugin and the review page.
+- The page has its own response headers policy (HSTS, nosniff, `no-referrer`, `DENY` framing), because the shared one overrides `Referrer-Policy` and would put the token in a same-origin `Referer`. It answers `HEAD`, 413 for a report over 5 MB (the function URL caps responses at 6 MB), and 503 when the key cannot be read, so a throttled SSM call does not read as an expired link. Its role may list `review/` so a missing run answers 404, not 403.
 
 ## [0.6.0] - 2026-12-07
 

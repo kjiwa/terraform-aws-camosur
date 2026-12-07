@@ -23,34 +23,46 @@ HEADERS = {
 
 EXPIRED = "This link is not valid or has expired. Message the bot with: review"
 
+# A Lambda function URL response is capped at 6 MB; the rest is headroom.
+MAX_REPORT_BYTES = 5_000_000
+
 
 def handler(event, context):
-    if event["requestContext"]["http"]["method"] != "GET":
+    method = event["requestContext"]["http"]["method"]
+    if method not in ("GET", "HEAD"):
         return _text(405, "Method not allowed")
     match = PATH.fullmatch(event.get("rawPath", ""))
     if match is None:
         return _text(404, "Not found")
     run = match.group(1)
-    if not _authorized(event, f"review/{run}"):
+    return _denied(event, run) or _report(run, method)
+
+
+def _denied(event, run: str) -> dict | None:
+    """The refusal for a link that does not open `run`, or None when it does."""
+    try:
+        key = signing.load_key(os.environ["STATUS_KEY_PARAMETER"])
+    except (BotoCoreError, ClientError):
+        return _text(503, "Temporarily unavailable. Try the link again in a minute.")
+    token = (event.get("queryStringParameters") or {}).get("t", "")
+    if not signing.valid(key, token, time.time(), f"review/{run}"):
         return _text(403, EXPIRED)
+    return None
+
+
+def _report(run: str, method: str) -> dict:
     try:
         report = boto3.client("s3").get_object(
             Bucket=os.environ["DATA_BUCKET"], Key=f"review/{run}/report.html"
-        )["Body"]
+        )
     except ClientError as error:
         if error.response["Error"]["Code"] == "NoSuchKey":
             return _text(404, "Not found")
         raise
-    return _response(200, "text/html; charset=utf-8", report.read().decode())
-
-
-def _authorized(event, scope: str) -> bool:
-    token = (event.get("queryStringParameters") or {}).get("t", "")
-    try:
-        key = signing.load_key(os.environ["STATUS_KEY_PARAMETER"])
-    except (BotoCoreError, ClientError):
-        return False
-    return signing.valid(key, token, time.time(), scope)
+    if report["ContentLength"] > MAX_REPORT_BYTES:
+        return _text(413, "This report is too large to serve.")
+    body = "" if method == "HEAD" else report["Body"].read().decode()
+    return _response(200, "text/html; charset=utf-8", body)
 
 
 def _text(status: int, body: str) -> dict:

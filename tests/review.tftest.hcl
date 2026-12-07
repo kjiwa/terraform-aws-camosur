@@ -223,7 +223,7 @@ run "no_review_creates_nothing" {
   }
 
   assert {
-    condition     = length(aws_lambda_function.review_page) + length(aws_lambda_function_url.review_page) + length(aws_lambda_permission.review_page) + length(aws_lambda_permission.review_page_invoke_function) + length(aws_cloudfront_origin_access_control.review_page) + length(aws_cloudfront_origin_request_policy.review_page) + length(aws_iam_role.review_page) + length(aws_cloudwatch_log_group.review_page) + length(data.archive_file.review_page) == 0
+    condition     = length(aws_lambda_function.review_page) + length(aws_lambda_function_url.review_page) + length(aws_lambda_permission.review_page) + length(aws_lambda_permission.review_page_invoke_function) + length(aws_cloudfront_origin_access_control.review_page) + length(aws_cloudfront_origin_request_policy.review_page) + length(aws_cloudfront_response_headers_policy.review_page) + length(aws_iam_role.review_page) + length(aws_cloudwatch_log_group.review_page) + length(data.archive_file.review_page) == 0
     error_message = "Without var.review no review page resource exists."
   }
 
@@ -364,7 +364,7 @@ run "review_page_is_served_through_cloudfront" {
   }
 
   assert {
-    condition     = toset([for s in jsondecode(aws_iam_role_policy.review_page[0].policy).Statement : s.Sid]) == toset(["OwnLogs", "ReadStatusKey", "ReadReports"]) && alltrue([for s in jsondecode(aws_iam_role_policy.review_page[0].policy).Statement : s.Sid != "ReadReports" || (s.Action == "s3:GetObject" && s.Resource == "arn:aws:s3:::camosur-data-123456789012/review/*/report.html")]) && alltrue([for s in jsondecode(aws_iam_role_policy.review_page[0].policy).Statement : s.Sid != "ReadStatusKey" || (s.Action == "ssm:GetParameter" && s.Resource == local.status_key_arn)])
+    condition     = toset([for s in jsondecode(aws_iam_role_policy.review_page[0].policy).Statement : s.Sid]) == toset(["OwnLogs", "ReadStatusKey", "ReadReports", "ListReports"]) && alltrue([for s in jsondecode(aws_iam_role_policy.review_page[0].policy).Statement : s.Sid != "ReadReports" || (s.Action == "s3:GetObject" && s.Resource == "arn:aws:s3:::camosur-data-123456789012/review/*/report.html")]) && alltrue([for s in jsondecode(aws_iam_role_policy.review_page[0].policy).Statement : s.Sid != "ListReports" || (s.Action == "s3:ListBucket" && s.Resource == "arn:aws:s3:::camosur-data-123456789012" && s.Condition.StringLike["s3:prefix"] == "review/*")]) && alltrue([for s in jsondecode(aws_iam_role_policy.review_page[0].policy).Statement : s.Sid != "ReadStatusKey" || (s.Action == "ssm:GetParameter" && s.Resource == local.status_key_arn)])
     error_message = "The page role reads the status key and review reports and nothing else."
   }
 
@@ -374,7 +374,7 @@ run "review_page_is_served_through_cloudfront" {
   }
 
   assert {
-    condition     = length([for behavior in aws_cloudfront_distribution.this.ordered_cache_behavior : behavior if behavior.path_pattern == "/review/*" && behavior.target_origin_id == "review-page" && toset(behavior.allowed_methods) == toset(["GET", "HEAD"]) && behavior.cache_policy_id == data.aws_cloudfront_cache_policy.caching_disabled.id && behavior.response_headers_policy_id == aws_cloudfront_response_headers_policy.this.id]) == 1
+    condition     = length([for behavior in aws_cloudfront_distribution.this.ordered_cache_behavior : behavior if behavior.path_pattern == "/review/*" && behavior.target_origin_id == "review-page" && toset(behavior.allowed_methods) == toset(["GET", "HEAD"]) && behavior.cache_policy_id == data.aws_cloudfront_cache_policy.caching_disabled.id]) == 1 && one(one(aws_cloudfront_response_headers_policy.review_page[0].security_headers_config).referrer_policy).referrer_policy == "no-referrer" && one(one(aws_cloudfront_response_headers_policy.review_page[0].security_headers_config).referrer_policy).override
     error_message = "/review/* targets the review-page origin, GET and HEAD only, uncached."
   }
 

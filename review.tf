@@ -333,8 +333,49 @@ resource "aws_iam_role_policy" "review_page" {
         Action   = "s3:GetObject"
         Resource = "${aws_s3_bucket.data.arn}/review/*/report.html"
       },
+      # Without it S3 answers a missing key AccessDenied, not NoSuchKey.
+      {
+        Sid       = "ListReports"
+        Effect    = "Allow"
+        Action    = "s3:ListBucket"
+        Resource  = aws_s3_bucket.data.arn
+        Condition = { StringLike = { "s3:prefix" = "review/*" } }
+      },
     ]
   })
+}
+
+# The token rides in the query string, so the Referer must never carry it: the
+# shared policy's strict-origin-when-cross-origin would send the full URL
+# same-origin, and its override wins over the page's own header.
+resource "aws_cloudfront_response_headers_policy" "review_page" {
+  count = var.review == null ? 0 : 1
+
+  name    = "${local.name}-review-page"
+  comment = "HSTS, nosniff and no-referrer for the review page on ${var.domain_name}."
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = false
+      preload                    = false
+      override                   = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    referrer_policy {
+      referrer_policy = "no-referrer"
+      override        = true
+    }
+
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+  }
 }
 
 resource "aws_cloudfront_origin_access_control" "review_page" {
