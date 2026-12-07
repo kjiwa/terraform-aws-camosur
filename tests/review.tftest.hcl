@@ -384,8 +384,8 @@ run "review_page_is_served_through_cloudfront" {
   }
 
   assert {
-    condition     = one(aws_cloudfront_origin_request_policy.review_page[0].headers_config).header_behavior == "whitelist" && toset(one(one(aws_cloudfront_origin_request_policy.review_page[0].headers_config).headers).items) == toset(["x-amz-content-sha256"])
-    error_message = "Only the body hash header reaches the page function, for the OAC signature on a POST."
+    condition     = one(aws_cloudfront_origin_request_policy.review_page[0].headers_config).header_behavior == "none"
+    error_message = "No viewer header is forwarded: CloudFront refuses x-amz-content-sha256 in a policy and uses it to sign without one."
   }
 
   assert {
