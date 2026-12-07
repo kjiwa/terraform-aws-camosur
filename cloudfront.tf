@@ -108,6 +108,24 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
+  dynamic "origin" {
+    for_each = var.review == null ? [] : [1]
+    content {
+      origin_id                = "review-page"
+      domain_name              = trimsuffix(trimprefix(aws_lambda_function_url.review_page[0].function_url, "https://"), "/")
+      origin_access_control_id = aws_cloudfront_origin_access_control.review_page[0].id
+
+      custom_origin_config {
+        http_port                = 80
+        https_port               = 443
+        origin_protocol_policy   = "https-only"
+        origin_ssl_protocols     = ["TLSv1.2"]
+        origin_keepalive_timeout = 5
+        origin_read_timeout      = 30
+      }
+    }
+  }
+
   default_cache_behavior {
     target_origin_id       = local.shell_origin.origin_id
     viewer_protocol_policy = "redirect-to-https"
@@ -158,6 +176,21 @@ resource "aws_cloudfront_distribution" "this" {
       cached_methods             = ["GET", "HEAD"]
       compress                   = true
       cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+    }
+  }
+
+  dynamic "ordered_cache_behavior" {
+    for_each = var.review == null ? [] : [1]
+    content {
+      path_pattern               = "/review/*"
+      target_origin_id           = "review-page"
+      viewer_protocol_policy     = "redirect-to-https"
+      allowed_methods            = ["GET", "HEAD"]
+      cached_methods             = ["GET", "HEAD"]
+      compress                   = true
+      cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
+      origin_request_policy_id   = aws_cloudfront_origin_request_policy.review_page[0].id
       response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
     }
   }

@@ -16,22 +16,9 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 SECTIONS = ("presence", "release", "spend", "channels", "activity")
 
-KEY_TTL_SECONDS = 600
-
-_key = None
-_key_loaded_at = 0.0
-
 
 def load_key() -> bytes:
-    global _key, _key_loaded_at
-    now = time.time()
-    if _key is None or now - _key_loaded_at >= KEY_TTL_SECONDS:
-        response = boto3.client("ssm").get_parameter(
-            Name=os.environ["STATUS_KEY_PARAMETER"], WithDecryption=True
-        )
-        _key = response["Parameter"]["Value"].strip().encode()
-        _key_loaded_at = now
-    return _key
+    return signing.load_key(os.environ["STATUS_KEY_PARAMETER"])
 
 
 def authenticate(headers: dict) -> str | None:

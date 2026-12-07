@@ -187,12 +187,49 @@ override_resource {
   values          = { arn = "arn:aws:iam::123456789012:role/camosur-review-scheduler", id = "camosur-review-scheduler" }
 }
 
+override_resource {
+  target          = aws_cloudwatch_log_group.review_page
+  override_during = plan
+  values          = { arn = "arn:aws:logs:us-west-2:123456789012:log-group:/aws/lambda/camosur-review-page" }
+}
+
+override_resource {
+  target          = aws_lambda_function.review_page
+  override_during = plan
+  values = {
+    arn           = "arn:aws:lambda:us-west-2:123456789012:function:camosur-review-page"
+    function_name = "camosur-review-page"
+  }
+}
+
+override_resource {
+  target          = aws_lambda_function_url.review_page
+  override_during = plan
+  values          = { function_url = "https://abcdefghij.lambda-url.us-west-2.on.aws/" }
+}
+
+override_resource {
+  target          = aws_iam_role.review_page
+  override_during = plan
+  values          = { arn = "arn:aws:iam::123456789012:role/camosur-review-page", id = "camosur-review-page" }
+}
+
 run "no_review_creates_nothing" {
   command = plan
 
   assert {
     condition     = length(aws_lambda_function.review) + length(aws_scheduler_schedule.review) + length(aws_iam_role.review) + length(aws_iam_role.review_scheduler) + length(aws_cloudwatch_log_group.review) + length(data.archive_file.review) == 0
     error_message = "Without var.review no review resource exists."
+  }
+
+  assert {
+    condition     = length(aws_lambda_function.review_page) + length(aws_lambda_function_url.review_page) + length(aws_lambda_permission.review_page) + length(aws_lambda_permission.review_page_invoke_function) + length(aws_cloudfront_origin_access_control.review_page) + length(aws_cloudfront_origin_request_policy.review_page) + length(aws_iam_role.review_page) + length(aws_cloudwatch_log_group.review_page) + length(data.archive_file.review_page) == 0
+    error_message = "Without var.review no review page resource exists."
+  }
+
+  assert {
+    condition     = length([for origin in aws_cloudfront_distribution.this.origin : origin if origin.origin_id == "review-page"]) == 0 && length([for behavior in aws_cloudfront_distribution.this.ordered_cache_behavior : behavior if behavior.path_pattern == "/review/*"]) == 0
+    error_message = "Without var.review the distribution has no review origin or behavior."
   }
 
   assert {
@@ -302,6 +339,48 @@ run "review_defaults_and_wiring" {
   assert {
     condition     = contains(keys(aws_cloudwatch_metric_alarm.proxy_failures), "review-errors") && aws_cloudwatch_metric_alarm.proxy_failures["review-errors"].dimensions.FunctionName == "camosur-review"
     error_message = "A failed run reaches the alarm topic."
+  }
+}
+
+run "review_page_is_served_through_cloudfront" {
+  command = plan
+  variables {
+    review = {}
+  }
+
+  assert {
+    condition     = aws_lambda_function.review_page[0].handler == "review_page.handler" && aws_lambda_function.review_page[0].memory_size == 128 && aws_lambda_function.review_page[0].runtime == "python3.13" && toset(aws_lambda_function.review_page[0].architectures) == toset(["arm64"]) && aws_lambda_function.review_page[0].environment[0].variables["DATA_BUCKET"] == "camosur-data-123456789012" && aws_lambda_function.review_page[0].environment[0].variables["STATUS_KEY_PARAMETER"] == "/camosur/status-key"
+    error_message = "The page function runs review_page.handler on arm64 with the data bucket and the status key parameter."
+  }
+
+  assert {
+    condition     = toset([for source in data.archive_file.review_page[0].source : source.filename]) == toset(["review_page.py", "signing.py"])
+    error_message = "The page zip holds the handler and the signing module."
+  }
+
+  assert {
+    condition     = aws_lambda_function_url.review_page[0].authorization_type == "AWS_IAM" && aws_cloudfront_origin_access_control.review_page[0].origin_access_control_origin_type == "lambda" && aws_lambda_permission.review_page[0].action == "lambda:InvokeFunctionUrl" && aws_lambda_permission.review_page[0].function_url_auth_type == "AWS_IAM" && aws_lambda_permission.review_page_invoke_function[0].action == "lambda:InvokeFunction" && aws_lambda_permission.review_page[0].principal == "cloudfront.amazonaws.com"
+    error_message = "The function URL is IAM-authorized and CloudFront reaches it through OAC with both grants."
+  }
+
+  assert {
+    condition     = toset([for s in jsondecode(aws_iam_role_policy.review_page[0].policy).Statement : s.Sid]) == toset(["OwnLogs", "ReadStatusKey", "ReadReports"]) && alltrue([for s in jsondecode(aws_iam_role_policy.review_page[0].policy).Statement : s.Sid != "ReadReports" || (s.Action == "s3:GetObject" && s.Resource == "arn:aws:s3:::camosur-data-123456789012/review/*/report.html")]) && alltrue([for s in jsondecode(aws_iam_role_policy.review_page[0].policy).Statement : s.Sid != "ReadStatusKey" || (s.Action == "ssm:GetParameter" && s.Resource == local.status_key_arn)])
+    error_message = "The page role reads the status key and review reports and nothing else."
+  }
+
+  assert {
+    condition     = length([for origin in aws_cloudfront_distribution.this.origin : origin if origin.origin_id == "review-page" && origin.domain_name == "abcdefghij.lambda-url.us-west-2.on.aws"]) == 1
+    error_message = "The distribution has a review-page origin on the function URL host."
+  }
+
+  assert {
+    condition     = length([for behavior in aws_cloudfront_distribution.this.ordered_cache_behavior : behavior if behavior.path_pattern == "/review/*" && behavior.target_origin_id == "review-page" && toset(behavior.allowed_methods) == toset(["GET", "HEAD"]) && behavior.cache_policy_id == data.aws_cloudfront_cache_policy.caching_disabled.id && behavior.response_headers_policy_id == aws_cloudfront_response_headers_policy.this.id]) == 1
+    error_message = "/review/* targets the review-page origin, GET and HEAD only, uncached."
+  }
+
+  assert {
+    condition     = one(aws_cloudfront_origin_request_policy.review_page[0].query_strings_config).query_string_behavior == "whitelist" && toset(one(one(aws_cloudfront_origin_request_policy.review_page[0].query_strings_config).query_strings).items) == toset(["t"]) && one(aws_cloudfront_origin_request_policy.review_page[0].cookies_config).cookie_behavior == "none"
+    error_message = "Only the query string t reaches the page function."
   }
 }
 

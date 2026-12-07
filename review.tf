@@ -222,3 +222,175 @@ resource "aws_scheduler_schedule" "review" {
     }
   }
 }
+
+# The report page: a function URL behind CloudFront OAC that serves one run's
+# report.html to a link signed with the status key and scoped to that run.
+data "archive_file" "review_page" {
+  count = var.review == null ? 0 : 1
+
+  type        = "zip"
+  output_path = "${path.module}/review_page.zip"
+
+  source {
+    content  = file("${path.module}/files/review_page.py")
+    filename = "review_page.py"
+  }
+
+  source {
+    content  = file("${path.module}/files/status/signing.py")
+    filename = "signing.py"
+  }
+}
+
+resource "aws_lambda_function" "review_page" {
+  count = var.review == null ? 0 : 1
+
+  function_name    = "${local.name}-review-page"
+  role             = aws_iam_role.review_page[0].arn
+  runtime          = "python3.13"
+  architectures    = ["arm64"]
+  handler          = "review_page.handler"
+  filename         = data.archive_file.review_page[0].output_path
+  source_code_hash = data.archive_file.review_page[0].output_base64sha256
+  memory_size      = 128
+  timeout          = 10
+
+  environment {
+    variables = {
+      DATA_BUCKET          = aws_s3_bucket.data.id
+      STATUS_KEY_PARAMETER = local.status_key_parameter
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.review_page]
+
+  tags = {
+    Name = "${local.name}-review-page"
+  }
+}
+
+resource "aws_lambda_function_url" "review_page" {
+  count = var.review == null ? 0 : 1
+
+  function_name      = aws_lambda_function.review_page[0].function_name
+  authorization_type = "AWS_IAM"
+}
+
+resource "aws_cloudwatch_log_group" "review_page" {
+  count = var.review == null ? 0 : 1
+
+  name              = "/aws/lambda/${local.name}-review-page"
+  retention_in_days = 14
+
+  tags = {
+    Name = "${local.name}-review-page"
+  }
+}
+
+resource "aws_iam_role" "review_page" {
+  count = var.review == null ? 0 : 1
+
+  name = "${local.name}-review-page"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+
+  tags = {
+    Name = "${local.name}-review-page"
+  }
+}
+
+resource "aws_iam_role_policy" "review_page" {
+  count = var.review == null ? 0 : 1
+
+  name = "${local.name}-review-page"
+  role = aws_iam_role.review_page[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "OwnLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.review_page[0].arn}:*"
+      },
+      {
+        Sid      = "ReadStatusKey"
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = local.status_key_arn
+      },
+      {
+        Sid      = "ReadReports"
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.data.arn}/review/*/report.html"
+      },
+    ]
+  })
+}
+
+resource "aws_cloudfront_origin_access_control" "review_page" {
+  count = var.review == null ? 0 : 1
+
+  name                              = "${local.name}-review-page"
+  description                       = "OAC for the review page Lambda Function URL"
+  origin_access_control_origin_type = "lambda"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+# Only the token reaches the function. A managed policy such as AllViewer also
+# forwards Host, which breaks OAC's SigV4 signature on a Lambda origin.
+resource "aws_cloudfront_origin_request_policy" "review_page" {
+  count = var.review == null ? 0 : 1
+
+  name    = "${local.name}-review-page"
+  comment = "Forward the query string t to the review page Lambda"
+
+  headers_config {
+    header_behavior = "none"
+  }
+
+  cookies_config {
+    cookie_behavior = "none"
+  }
+
+  query_strings_config {
+    query_string_behavior = "whitelist"
+    query_strings {
+      items = ["t"]
+    }
+  }
+}
+
+resource "aws_lambda_permission" "review_page" {
+  count = var.review == null ? 0 : 1
+
+  statement_id           = "AllowCloudFrontServicePrincipal"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.review_page[0].function_name
+  principal              = "cloudfront.amazonaws.com"
+  source_arn             = aws_cloudfront_distribution.this.arn
+  function_url_auth_type = "AWS_IAM"
+}
+
+# Since October 2025 AWS also requires a plain lambda:InvokeFunction grant
+# alongside InvokeFunctionUrl; without it CloudFront's OAC-signed request gets
+# a 403 before the function runs, with no invocation and no log entry.
+resource "aws_lambda_permission" "review_page_invoke_function" {
+  count = var.review == null ? 0 : 1
+
+  statement_id  = "AllowCloudFrontServicePrincipalInvokeFunction"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.review_page[0].function_name
+  principal     = "cloudfront.amazonaws.com"
+  source_arn    = aws_cloudfront_distribution.this.arn
+}

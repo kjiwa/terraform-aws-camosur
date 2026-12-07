@@ -3,6 +3,7 @@ import json
 import boto3
 import plugin
 import pytest
+import signing
 from moto import mock_aws
 
 BUCKET = "camosur-relay-test"
@@ -32,8 +33,8 @@ def aws(monkeypatch):
         "STATUS_OBJECT": OBJECT,
     }.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr(plugin, "_key", None)
-    monkeypatch.setattr(plugin, "_key_loaded_at", 0.0)
+    monkeypatch.setattr(signing, "_key", None)
+    monkeypatch.setattr(signing, "_key_loaded_at", 0.0)
     monkeypatch.setattr(plugin.time, "time", lambda: NOW)
     with mock_aws():
         yield
