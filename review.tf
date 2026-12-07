@@ -395,21 +395,18 @@ resource "aws_cloudfront_origin_access_control" "review_page" {
   signing_protocol                  = "sigv4"
 }
 
-# Only the token and the body hash reach the function. A managed policy such as
-# AllViewer also forwards Host, which breaks OAC's SigV4 signature on a Lambda
-# origin. OAC signs a POST over x-amz-content-sha256, which the page sets to the
-# body's SHA-256.
+# Only the token reaches the function. A managed policy such as AllViewer also
+# forwards Host, which breaks OAC's SigV4 signature on a Lambda origin.
+# CloudFront refuses x-amz-content-sha256 here and reads it from the viewer
+# request itself when it signs a POST.
 resource "aws_cloudfront_origin_request_policy" "review_page" {
   count = var.review == null ? 0 : 1
 
   name    = "${local.name}-review-page"
-  comment = "Forward the query string t and the body hash to the review page Lambda"
+  comment = "Forward the query string t to the review page Lambda"
 
   headers_config {
-    header_behavior = "whitelist"
-    headers {
-      items = ["x-amz-content-sha256"]
-    }
+    header_behavior = "none"
   }
 
   cookies_config {
