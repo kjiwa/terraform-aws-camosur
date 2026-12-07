@@ -70,6 +70,7 @@ resource "aws_launch_template" "this" {
   user_data = base64encode(join("", [templatefile("${path.module}/files/user_data.sh.tftpl", {
     region              = data.aws_region.current.region
     bucket              = aws_s3_bucket.this.id
+    namespace           = local.name
     asg_name            = "${local.name}-relay"
     lifecycle_hook_name = local.lifecycle_hook_name
     relay_env           = base64encode(local.relay_env)

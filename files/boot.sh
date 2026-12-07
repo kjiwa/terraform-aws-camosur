@@ -115,7 +115,7 @@ main() {
   install_python
   write_files
   log "Fetching the release..."
-  retry env RELAY_BUCKET="$BUCKET" /usr/local/bin/relay-sync
+  retry env RELAY_BUCKET="$BUCKET" METRIC_NAMESPACE="$METRIC_NAMESPACE" /usr/local/bin/relay-sync
   associate_eip
   systemctl enable --now litestream.service relay.service brain.service relay-sync.timer
   wait_active

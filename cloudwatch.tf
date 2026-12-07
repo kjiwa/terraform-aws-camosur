@@ -58,6 +58,23 @@ resource "aws_cloudwatch_metric_alarm" "spend_hard" {
   ok_actions          = [var.alarm_topic_arn]
 }
 
+# relay-sync publishes it: the running release stays, and a replacement instance
+# cannot boot until the inputs pass.
+resource "aws_cloudwatch_metric_alarm" "release_rejected" {
+  alarm_name          = "${local.name}-release-rejected"
+  alarm_description   = "camosur check rejects the uploaded release; journalctl -u relay-sync says why."
+  namespace           = local.name
+  metric_name         = "ReleaseRejected"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [var.alarm_topic_arn]
+  ok_actions          = [var.alarm_topic_arn]
+}
+
 resource "aws_cloudwatch_metric_alarm" "proxy_failures" {
   for_each = local.proxy_failure_alarms
 

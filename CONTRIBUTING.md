@@ -10,7 +10,7 @@ pre-commit install
 pre-commit run --all-files
 ```
 
-`files/tests/test_camosur_contract.py` checks the module against camosur, including `camosur check` on the rendered fixture `files/tests/camosur.json`. It is skipped unless `camosur[bedrock]` is installed in the same environment.
+`files/tests/test_camosur_contract.py` checks the module against camosur, including `camosur check` on the rendered fixture `files/tests/camosur.json`.
 
 The `terraform-docs-go` hook builds [terraform-docs](https://terraform-docs.io) at the pinned version with Go, which pre-commit installs itself. It rewrites the generated tables in `README.md`.
 

@@ -38,7 +38,7 @@ flowchart LR
   relaybucket -->|relay-sync timer| asg
 ```
 
-`terraform apply` uploads the hash-locked `requirements.txt`, `persona.toml` and `camosur.json` to the relay bucket. When any ETag changes, `relay-sync.timer` installs the pinned `camosur` release from PyPI into a fresh venv and runs `camosur check` on the new config with it. Only a release that passes is activated and restarts `litestream`, `relay` and `brain`; otherwise the running one stays and the error is in `journalctl -u relay-sync`.
+`terraform apply` uploads the hash-locked `requirements.txt`, `persona.toml` and `camosur.json` to the relay bucket. When any ETag changes, `relay-sync.timer` installs the pinned `camosur` release from PyPI into a fresh venv and runs `camosur check` on the new config with it. Only a release that passes is activated and restarts `litestream`, `relay` and `brain`.
 
 ## Requirements
 
@@ -95,11 +95,10 @@ module "camosur" {
 
 ## Configuration
 
-`config` is camosur's own configuration. Its keys and defaults are those of [camosur.example.toml](https://github.com/kjiwa/camosur/blob/main/runner/camosur.example.toml), written as HCL, and the module uploads it as `camosur.json`.
+The [`config`](variables.tf) variable is camosur's own configuration, in the keys and defaults of [camosur.example.toml](https://github.com/kjiwa/camosur/blob/main/runner/camosur.example.toml) written as HCL.
 
-- The module sets `out` (the data bucket), `family` (from `reverse_dns`), `pages` (links from `https://<domain_name>`, signed with the status key) and `aws` (region, proxy functions, log group). It rejects these, `db`, `persona` and a network's `family` in `config`.
-- `networks` and `routes.banter` are required. Every route names a Bedrock model, because the instance reaches models only through the Converse proxy.
-- Terraform checks only the above. `camosur check` validates the rest on the instance before a release is activated.
+- Terraform checks only what the variable states. `camosur check` validates the rest on the instance before a release is activated.
+- A rejected release leaves the running one in place and raises the `<name>-release-rejected` alarm; `journalctl -u relay-sync` says why. A replacement instance cannot boot on it: its launch is abandoned and retried until the inputs pass, so fix them as soon as the alarm fires.
 - The spend alarms follow `budget.usd_per_day` and `budget.soft_ratio`, the review schedule `timezone`, and the ident ingress rules each network's `ident` and `servers`.
 - A network's `channels` and an always-on schedule are first-run seeds: each is written to the database only when it holds none.
 
@@ -173,6 +172,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | [aws_cloudwatch_metric_alarm.model_errors](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_metric_alarm.proxy_failures](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_metric_alarm.reflect_errors](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
+| [aws_cloudwatch_metric_alarm.release_rejected](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_metric_alarm.spend_hard](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_metric_alarm.spend_soft](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_cloudwatch_query_definition.relay_ctcp](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_query_definition) | resource |
@@ -261,7 +261,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| alarm\_topic\_arn | SNS topic ARN that receives AMI updater, spend-cap, brain/reflection error and Lambda alarms. | `string` | n/a | yes |
+| alarm\_topic\_arn | SNS topic ARN that receives AMI updater, spend-cap, rejected-release, brain/reflection error and Lambda alarms. | `string` | n/a | yes |
 | alert\_email | Email address that receives audit, cost and relay-connection alerts. | `string` | n/a | yes |
 | config | camosur configuration, in the keys of camosur.example.toml, rendered as camosur.json: networks and routes.banter are required, every route names a Bedrock model, and the module sets out, db, persona, family, pages and aws. | `any` | n/a | yes |
 | domain\_name | Apex domain delegated to the Route 53 zone. | `string` | n/a | yes |

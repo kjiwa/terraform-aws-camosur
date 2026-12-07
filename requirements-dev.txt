@@ -1,4 +1,5 @@
 # Dev/test-only dependencies. Not shipped.
 pytest==9.2.0
 boto3==1.44.18
+camosur[bedrock]==0.13.0
 moto[s3,ssm]==5.2.6

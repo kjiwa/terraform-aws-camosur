@@ -7,7 +7,7 @@ Needs camosur 0.13.0 or later in `requirements`.
 - **Breaking:** one `config` variable replaces `owner_handle`, `nicks`, `realname`, `owner_masks`, `default_chattiness`, `networks`, `ignore_prefixes`, `link_titles`, `calendars`, `timezone`, `disclosure`, `disclosure_note`, `reflection`, `routes`, `budget`, `catchup`, `slap`, `map` and `review`. It takes camosur's own keys and is uploaded as `config/camosur.json`, replacing `relay.json` and `brain.json`. Defaults, disclosure and validation are camosur's.
 - **Breaking:** `review = { schedule = ... }` is `review_schedule`; the other review settings are `config.review`.
 - **Breaking:** the map bucket and the `map_bucket_name` output are removed. Status, map and review files are all in the data bucket, and `/map/*` is always served from its `map/` prefix, which is all CloudFront may read.
-- `relay-sync` runs `camosur check` on a new release and keeps the running one when it fails.
+- `relay-sync` runs `camosur check` on a new release and keeps the running one when it fails. A rejected release is not rebuilt until its inputs change, and raises the new `<name>-release-rejected` alarm.
 - The review job reads the same `camosur.json` and judges through the Converse proxy; its role loses its direct Bedrock grants. `camosur review` writes under `review/` as before.
 - The Converse proxy no longer takes `invoke_model` requests.
 

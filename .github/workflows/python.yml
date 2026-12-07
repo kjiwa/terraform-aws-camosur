@@ -13,6 +13,7 @@ on:
       - 'scripts/check-lock-hashes.sh'
       - 'requirements-dev.txt'
       - 'examples/minimal/requirements.txt'
+      - 'examples/minimal/persona.example.toml'
       - 'pyproject.toml'
       - '.github/workflows/python.yml'
   push:
@@ -26,6 +27,7 @@ on:
       - 'scripts/check-lock-hashes.sh'
       - 'requirements-dev.txt'
       - 'examples/minimal/requirements.txt'
+      - 'examples/minimal/persona.example.toml'
       - 'pyproject.toml'
       - '.github/workflows/python.yml'
   workflow_dispatch:

@@ -2,7 +2,6 @@
 
 The status plugin and the review page mirror camosur rather than import it: their zips
 hold only this repository's files, and the status module packages top-level *.py alone.
-Skipped without camosur[bedrock] installed.
 """
 
 import base64
@@ -12,17 +11,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import plugin
 import pytest
-
-pytest.importorskip("runner.main", reason="camosur 0.13.0 or later is not installed")
-
-import plugin  # noqa: E402
-import review_page  # noqa: E402
-import signing  # noqa: E402
-from brain import links  # noqa: E402
-from brain.config import Budget  # noqa: E402
-from brain.web import protocol  # noqa: E402
-from runner import main, schema  # noqa: E402
+import review_page
+import signing
+from brain import links
+from brain.config import Budget
+from brain.web import protocol
+from runner import main, schema
 
 ROOT = Path(__file__).parent.parent.parent
 CONFIG = Path(__file__).parent / "camosur.json"
@@ -60,6 +56,15 @@ def check(path: Path):
 
 def test_the_rendered_config_passes_camosur_check():
     result = check(CONFIG)
+    assert result.returncode == 0, result.stderr
+
+
+def test_the_example_persona_loads_with_it(tmp_path):
+    persona = ROOT / "examples" / "minimal" / "persona.example.toml"
+    config = tmp_path / "camosur.json"
+    config.write_text(CONFIG.read_text())
+    (tmp_path / "persona.toml").write_text(persona.read_text())
+    result = check(config)
     assert result.returncode == 0, result.stderr
 
 

@@ -23,6 +23,9 @@ KEYS = [
 
 AWS = """#!/bin/sh
 printf 'aws timeout=%s %s\\n' "${STUB_TIMEOUT:-none}" "$*" >>"$STUB_LOG"
+if [ "$1" = cloudwatch ]; then
+  exit "${STUB_METRIC_STATUS:-0}"
+fi
 if [ "$1" = s3api ]; then
   [ "$6" != "${STUB_FAIL_KEY:-}" ] || exit 255
   printf '"etag-%s%s"\\n' "$6" "${STUB_ETAG:-}"
@@ -113,6 +116,7 @@ class Host:
             "env": {
                 "PATH": f"{self.bin}:{PATH}",
                 "RELAY_BUCKET": "bucket",
+                "METRIC_NAMESPACE": "camosur",
                 "RELAY_ROOT": str(self.root),
                 "RELAY_LOCK_FILE": str(self.lock),
                 "STUB_BIN": str(self.bin),
@@ -235,3 +239,57 @@ def test_a_failed_check_keeps_the_running_release(host):
     assert (host.root / "state").read_text() == running
     assert os.readlink(host.root / "current") == current
     assert len([line for line in host.log() if line.startswith("systemctl")]) == 1
+
+
+def published(host):
+    return [line for line in host.log() if " cloudwatch put-metric-data " in line]
+
+
+def installs(host):
+    return [line for line in host.log() if line.startswith("pip ")]
+
+
+def test_a_rejected_release_is_not_built_again_and_still_fails(host):
+    assert host.sync(STUB_CHECK_FAILS="1").returncode != 0
+    again = host.sync(STUB_CHECK_FAILS="1")
+    assert again.returncode != 0
+    assert "rejects release" in again.stderr
+    assert len(installs(host)) == 1
+    assert list((host.root / "releases").iterdir()) == []
+
+
+def test_changed_inputs_are_built_after_a_rejection(host):
+    assert host.sync(STUB_CHECK_FAILS="1").returncode != 0
+    result = host.sync(STUB_ETAG="2")
+    assert result.returncode == 0, result.stderr
+    assert len(installs(host)) == 2
+
+
+def test_every_run_that_meets_a_rejected_release_publishes_the_metric(host):
+    host.sync(STUB_CHECK_FAILS="1")
+    host.sync(STUB_CHECK_FAILS="1")
+    assert len(published(host)) == 2
+    assert all(
+        line.endswith("--namespace camosur --metric-name ReleaseRejected --value 1")
+        and " timeout=none " not in line
+        for line in published(host)
+    )
+
+
+def test_a_good_release_publishes_nothing(host):
+    assert host.sync().returncode == 0
+    assert published(host) == []
+
+
+def test_a_failed_metric_publish_still_fails_and_is_remembered(host):
+    result = host.sync(STUB_CHECK_FAILS="1", STUB_METRIC_STATUS="255")
+    assert result.returncode != 0
+    assert "cannot publish" in result.stderr
+    assert host.sync().returncode != 0
+    assert len(installs(host)) == 1
+
+
+def test_a_failed_install_is_tried_again(host):
+    assert host.sync(STUB_PIP_STATUS="1").returncode != 0
+    result = host.sync()
+    assert result.returncode == 0, result.stderr

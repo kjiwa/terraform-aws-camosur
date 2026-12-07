@@ -292,3 +292,29 @@ run "a_route_outside_bedrock_is_rejected" {
 
   expect_failures = [var.config]
 }
+
+# The review Lambda's TZ is ":UTC", which camosur rejects as a detected zone.
+run "a_config_without_a_timezone_is_rendered_in_utc" {
+  command = plan
+
+  variables {
+    config = {
+      networks = { irc = { servers = ["irc.example.org"] } }
+      routes   = { banter = "us.amazon.nova-pro-v1:0" }
+    }
+  }
+
+  assert {
+    condition     = try(jsondecode(aws_s3_object.config.content).timezone, "") == "UTC"
+    error_message = "camosur.json always names a timezone."
+  }
+}
+
+run "a_configured_timezone_is_kept" {
+  command = plan
+
+  assert {
+    condition     = jsondecode(aws_s3_object.config.content).timezone == "America/Los_Angeles"
+    error_message = "The caller's timezone wins."
+  }
+}

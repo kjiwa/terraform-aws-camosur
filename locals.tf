@@ -46,7 +46,7 @@ locals {
   # The keys of camosur.json that only the deployment knows.
   module_keys = ["aws", "db", "family", "out", "pages", "persona"]
 
-  camosur_config = jsonencode(merge(var.config, {
+  camosur_config = jsonencode(merge({ timezone = local.timezone }, var.config, {
     out    = "s3://${aws_s3_bucket.data.id}"
     family = var.reverse_dns ? "inet" : "inet6"
     pages = {
@@ -61,7 +61,9 @@ locals {
     }
   }))
 
-  # camosur's defaults, for the alarms and the scheduler when config omits them.
+  # camosur's budget defaults, for the alarms when config omits them. The
+  # timezone is always written: camosur would detect the review Lambda's
+  # TZ=:UTC and reject it.
   timezone    = try(var.config.timezone, "UTC")
   usd_per_day = try(var.config.budget.usd_per_day, 1)
   soft_ratio  = try(var.config.budget.soft_ratio, 0.8)
@@ -79,8 +81,9 @@ locals {
   database_path = "/var/lib/camosur/camosur.db"
 
   relay_env = templatefile("${path.module}/files/relay.env.tftpl", {
-    region = data.aws_region.current.region
-    bucket = aws_s3_bucket.this.id
+    region    = data.aws_region.current.region
+    bucket    = aws_s3_bucket.this.id
+    namespace = local.name
   })
 
   relay_unit      = templatefile("${path.module}/files/camosur.service.tftpl", { side = "relay", ident = local.any_ident, db_path = local.database_path })

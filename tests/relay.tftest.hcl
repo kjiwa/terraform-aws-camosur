@@ -590,8 +590,8 @@ run "boot_installs_every_unit_and_waits_for_all_three" {
   }
 
   assert {
-    condition     = base64decode(regex("readonly RELAY_ENV=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]) == "AWS_DEFAULT_REGION=us-west-2\nAWS_USE_DUALSTACK_ENDPOINT=true\nRELAY_BUCKET=camosur-relay-123456789012\n"
-    error_message = "/etc/relay/env names the region, the dual-stack endpoints and the relay bucket."
+    condition     = base64decode(regex("readonly RELAY_ENV=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]) == "AWS_DEFAULT_REGION=us-west-2\nAWS_USE_DUALSTACK_ENDPOINT=true\nRELAY_BUCKET=camosur-relay-123456789012\nMETRIC_NAMESPACE=camosur\n"
+    error_message = "/etc/relay/env names the region, the dual-stack endpoints, the relay bucket and the metric namespace."
   }
 
   assert {
@@ -953,5 +953,29 @@ run "built_arns_follow_the_partition" {
       ]) : startswith(arn, "arn:aws-cn:")
     ])
     error_message = "Every ARN the module builds carries the partition of the caller."
+  }
+}
+
+run "a_rejected_release_alarms" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.release_rejected.namespace == "camosur" &&
+      aws_cloudwatch_metric_alarm.release_rejected.threshold == 1 &&
+      aws_cloudwatch_metric_alarm.release_rejected.treat_missing_data == "notBreaching" &&
+      aws_cloudwatch_metric_alarm.release_rejected.alarm_actions == toset([var.alarm_topic_arn])
+    )
+    error_message = "One rejected release reaches the alarm topic."
+  }
+
+  assert {
+    condition     = strcontains(file("${path.module}/files/relay-sync.sh"), "--metric-name ${aws_cloudwatch_metric_alarm.release_rejected.metric_name} ")
+    error_message = "relay-sync.sh publishes the metric the alarm reads."
+  }
+
+  assert {
+    condition     = strcontains(base64decode(aws_launch_template.this["x86_64"].user_data), "readonly METRIC_NAMESPACE=\"camosur\"\n")
+    error_message = "The boot run knows the namespace the instance may publish to."
   }
 }
