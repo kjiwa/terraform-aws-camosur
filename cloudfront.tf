@@ -183,10 +183,11 @@ resource "aws_cloudfront_distribution" "this" {
   dynamic "ordered_cache_behavior" {
     for_each = var.review == null ? [] : [1]
     content {
-      path_pattern               = "/review/*"
-      target_origin_id           = "review-page"
-      viewer_protocol_policy     = "redirect-to-https"
-      allowed_methods            = ["GET", "HEAD"]
+      path_pattern           = "/review/*"
+      target_origin_id       = "review-page"
+      viewer_protocol_policy = "redirect-to-https"
+      # The answer is a POST; CloudFront's only method set that includes POST is all seven.
+      allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
       cached_methods             = ["GET", "HEAD"]
       compress                   = true
       cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id

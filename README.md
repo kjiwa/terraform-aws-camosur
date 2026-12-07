@@ -52,7 +52,7 @@ flowchart LR
 
 ```hcl
 module "camosur" {
-  source = "git::https://github.com/kjiwa/terraform-aws-camosur.git?ref=v0.7.0"
+  source = "git::https://github.com/kjiwa/terraform-aws-camosur.git?ref=v0.8.0"
   providers = {
     aws           = aws
     aws.us_east_1 = aws.us_east_1
@@ -101,7 +101,8 @@ Setting `review` (default `null`, nothing created) runs `files/review.py` daily 
 - It restores the Litestream replica, runs `camosur review` on the copy and writes the run under `review/` in the data bucket. It never touches the live database. Runs expire after 90 days.
 - A `review` entry in `routes` names the judge; without it the job measures and writes the artifact with no judge. The role may invoke only that route's model.
 - The brain imports new runs from `review/` through the instance's existing grant over the data bucket (`brain.json` gains a `review` table naming the bucket), and the function's `Errors` and `Throttles` alarm to `alarm_topic_arn`.
-- With `review` set, `https://<domain_name>/review/<run>?t=<token>` serves that run's `report.html` through a second Lambda (`${name}-review-page`) behind the distribution's `/review/*` behavior. The token is `<expiry>.<hex HMAC-SHA256>` under the status key, over `review/<run>\n<expiry>`, so it opens one run and a status token does not open it. Responses send `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and a CSP that allows only inline styles and data images; the function never logs the query string.
+- With `review` set, `https://<domain_name>/review/<run>?t=<token>` serves that run's `report.html` through a second Lambda (`${name}-review-page`) behind the distribution's `/review/*` behavior. The token is `<expiry>.<hex HMAC-SHA256>` under the status key, over `review/<run>\n<expiry>`, so it opens one run and a status token does not open it. Responses send `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and a CSP that allows only inline styles and data images, plus the report's hashed scripts and same-origin requests when its `script-hashes` object metadata holds only `'sha256-...'` sources; the function never logs the query string.
+- The page answers checks: `POST /review/<run>/answer?t=<token>` with JSON `{"check": <positive int>, "verdict": "yes"|"no"}` (at most 256 bytes, header `x-amz-content-sha256` set to the body's SHA-256, which CloudFront OAC requires for a POST to a Lambda URL) puts `review/answers/<check>.json` holding `{check, verdict, run}` in the data bucket and returns 204. The brain applies and deletes it. The page role may put objects only under `review/answers/`. camosur 0.11.0 or later renders the page and polls the answers. A repeated answer for a check overwrites its object, and a failed write answers 503. The `/review/*` behavior allows all HTTP methods at CloudFront (the only method set that includes POST); the function answers 405 to every method but GET, HEAD and POST, and accepts a POST only as a signed answer.
 - `schedule` is an EventBridge Scheduler `cron(...)` or `rate(...)` expression. The other settings are the `[review]` table of camosur's configuration.
 
 ## Status page and maps

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0] - 2026-12-07
+
+- `POST /review/<run>/answer` takes the owner's yes/no on a check from the review page. The token check is the page's own; the body is at most 256 bytes of `{check, verdict}`. The function puts `review/answers/<check>.json` in the data bucket for the brain (camosur 0.11.0 or later) and returns 204 (a repeated answer overwrites that object; a failed write gets 503); a bad body gets 400 and an oversized one 413. The page role gains `s3:PutObject` on `review/answers/*`.
+- The `/review/*` behavior allows all seven methods, CloudFront's only set that includes POST; `cached_methods` stays `GET` and `HEAD`, and the cache policy still caches nothing. Its origin request policy also forwards `x-amz-content-sha256`, which OAC needs to sign a POST.
+- The report's CSP gains `script-src <hashes>; connect-src 'self'` when its `script-hashes` object metadata is only `'sha256-...'` sources, so the page's inline script runs and can post; otherwise the CSP is unchanged.
+
 ## [0.7.0] - 2026-12-07
 
 - With `review` set, serve each run's report at `/review/<run>` on the distribution: a `${name}-review-page` Lambda (function URL with `AWS_IAM` behind OAC, with the `InvokeFunctionUrl` and `InvokeFunction` grants), an origin `review-page`, and a `/review/*` behavior that forwards only the query string `t`. The link is `?t=<expiry>.<hex HMAC-SHA256>` under the status key, and short enough for one IRC message.
