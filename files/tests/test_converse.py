@@ -1,5 +1,4 @@
 import ast
-import io
 import re
 import sys
 import time
@@ -36,17 +35,6 @@ class FakeBedrock:
                 {"Error": {"Code": self.error, "Message": "m"}}, "Converse"
             )
         return RESPONSE
-
-    def invoke_model(self, **request):
-        self.requests.append(request)
-        if self.error:
-            raise ClientError(
-                {"Error": {"Code": self.error, "Message": "m"}}, "InvokeModel"
-            )
-        return {
-            "body": io.BytesIO(b'{"images":["YWJj"]}'),
-            "contentType": "application/json",
-        }
 
 
 def request():
@@ -233,6 +221,7 @@ def test_the_boundary_check_flags_a_brain_import(tmp_path):
         {**request(), "inferenceConfig": {"maxTokens": True}},
         {**request(), "inferenceConfig": {"maxTokens": 0}},
         {**request(), "inferenceConfig": {"maxTokens": 999999}},
+        {"action": "invoke_model", "modelId": "m1", "body": "{}"},
     ],
 )
 def test_handler_rejects_unvalidated_keys_and_excessive_max_tokens(
@@ -241,48 +230,5 @@ def test_handler_rejects_unvalidated_keys_and_excessive_max_tokens(
     bedrock = FakeBedrock()
     monkeypatch.setattr(converse, "CLIENT", bedrock)
     result = handler(bad_event, None)
-    assert result["error"]["Code"] == "ValidationException"
-    assert bedrock.requests == []
-
-
-def test_invoke_model_handler_encodes_body_as_base64(monkeypatch):
-    bedrock = FakeBedrock()
-    monkeypatch.setattr(converse, "CLIENT", bedrock)
-    res = handler(
-        {
-            "action": "invoke_model",
-            "modelId": "stability.stable-image-core-v1:1",
-            "body": '{"prompt":"forest"}',
-            "contentType": "application/json",
-            "accept": "application/json",
-        },
-        None,
-    )
-    assert res == {
-        "body": "eyJpbWFnZXMiOlsiWVdKaiJdfQ==",
-        "contentType": "application/json",
-    }
-    assert bedrock.requests == [
-        {
-            "modelId": "stability.stable-image-core-v1:1",
-            "body": '{"prompt":"forest"}',
-            "contentType": "application/json",
-            "accept": "application/json",
-        }
-    ]
-
-
-@pytest.mark.parametrize(
-    "bad_invoke",
-    [
-        {"action": "invoke_model", "modelId": "", "body": "{}"},
-        {"action": "invoke_model", "modelId": "m1", "body": "{}", "extra": 1},
-        {"action": "invoke_model", "modelId": "m1", "body": "x" * 70000},
-    ],
-)
-def test_handler_rejects_invalid_invoke_model_requests(monkeypatch, bad_invoke):
-    bedrock = FakeBedrock()
-    monkeypatch.setattr(converse, "CLIENT", bedrock)
-    result = handler(bad_invoke, None)
     assert result["error"]["Code"] == "ValidationException"
     assert bedrock.requests == []

@@ -12,7 +12,9 @@ locals {
   azs = sort(data.aws_availability_zones.available.names)
 
   ident_hosts = toset(flatten([
-    for net in values(var.networks) : [for server in net.servers : server.host] if net.ident
+    for net in values(var.config.networks) : [
+      for server in net.servers : try(server.host, regex("^(.*):[0-9]+$", server)[0], server)
+    ] if try(net.ident, false)
   ]))
   ident_ipv6 = toset(flatten([for record in data.dns_aaaa_record_set.ident : record.addrs]))
   ident_ipv4 = toset(flatten([for record in data.dns_a_record_set.ident : record.addrs]))

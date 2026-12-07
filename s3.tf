@@ -1,10 +1,8 @@
 # Holds what the instance pulls over the S3 gateway endpoint: the zipped
-# runtime, its pinned requirements and its rendered configs. The brain also
-# publishes the status page's sections here.
+# runtime, its pinned requirements, camosur.json and the persona.
 resource "aws_s3_bucket" "this" {
   bucket = "${local.name}-relay-${data.aws_caller_identity.current.account_id}"
-  # Everything in it is reproducible from this repository or republished by the
-  # brain.
+  # Everything in it is reproducible from this repository.
   force_destroy = true
 
   tags = {
@@ -57,7 +55,8 @@ resource "aws_s3_bucket_policy" "this" {
   depends_on = [aws_s3_bucket_public_access_block.this]
 }
 
-# Holds the SQLite database Litestream replicates. Unlike the relay bucket, it
+# Holds the SQLite database Litestream replicates under camosur.db/, and what
+# camosur publishes under status/, map/ and review/. Unlike the relay bucket, it
 # is not reproducible: the replica is the only copy once the instance is gone.
 resource "aws_s3_bucket" "data" {
   bucket        = "${local.name}-data-${data.aws_caller_identity.current.account_id}"
@@ -96,7 +95,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
 
   # CASE# items in the database keep the corpus; the runs are reports.
   dynamic "rule" {
-    for_each = var.review == null ? [] : [1]
+    for_each = var.review_schedule == null ? [] : [1]
 
     content {
       id     = "expire-review-runs"
@@ -133,29 +132,33 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
   }
 }
 
-data "aws_iam_policy_document" "data_bucket" {
-  statement {
-    sid       = "DenyInsecureTransport"
-    effect    = "Deny"
-    actions   = ["s3:*"]
-    resources = [aws_s3_bucket.data.arn, "${aws_s3_bucket.data.arn}/*"]
-
-    principals {
-      type        = "*"
-      identifiers = ["*"]
-    }
-
-    condition {
-      test     = "Bool"
-      variable = "aws:SecureTransport"
-      values   = ["false"]
-    }
-  }
-}
-
+# CloudFront reads map/ and nothing else: the replica shares the bucket.
+# jsonencode, not aws_iam_policy_document, so the mocked test can assert the
+# resources.
 resource "aws_s3_bucket_policy" "data" {
   bucket = aws_s3_bucket.data.id
-  policy = data.aws_iam_policy_document.data_bucket.json
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AllowCloudFrontReadMaps"
+        Effect    = "Allow"
+        Principal = { Service = "cloudfront.amazonaws.com" }
+        Action    = "s3:GetObject"
+        Resource  = "${aws_s3_bucket.data.arn}/map/*"
+        Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.this.arn } }
+      },
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource  = [aws_s3_bucket.data.arn, "${aws_s3_bucket.data.arn}/*"]
+        Condition = { Bool = { "aws:SecureTransport" = "false" } }
+      },
+    ]
+  })
 
   depends_on = [aws_s3_bucket_public_access_block.data]
 }
@@ -176,14 +179,7 @@ resource "aws_s3_object" "persona" {
 
 resource "aws_s3_object" "config" {
   bucket       = aws_s3_bucket.this.id
-  key          = "config/relay.json"
-  content      = local.relay_config
-  content_type = "application/json"
-}
-
-resource "aws_s3_object" "brain_config" {
-  bucket       = aws_s3_bucket.this.id
-  key          = "config/brain.json"
-  content      = local.brain_config
+  key          = "config/camosur.json"
+  content      = local.camosur_config
   content_type = "application/json"
 }

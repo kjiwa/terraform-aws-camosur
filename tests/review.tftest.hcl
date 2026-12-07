@@ -112,50 +112,25 @@ override_resource {
 
 variables {
   alarm_topic_arn = "arn:aws:sns:us-west-2:123456789012:audit"
-  requirements    = "camosur[bedrock]==0.1.0a1\n"
+  requirements    = "camosur[bedrock]==0.13.0\n"
   persona         = "name = \"camosur\"\n"
   alert_email     = "ops@example.com"
   domain_name     = "example.com"
-  timezone        = "America/Los_Angeles"
-  disclosure      = "auto"
-  disclosure_note = "AI character"
-  owner_handle    = "op"
-  map             = { enabled = false }
 
-  networks = {
-    efnet = {
-      servers     = [{ host = "irc.example.net" }]
-      nicks       = ["relay", "relay_"]
-      realname    = "relay"
-      ident       = false
-      owner_masks = ["*!*op@example.net"]
+  config = {
+    timezone = "America/Los_Angeles"
+    networks = {
+      efnet = {
+        servers     = [{ host = "irc.example.net" }]
+        nicks       = ["relay", "relay_"]
+        owner_masks = ["*!*op@example.net"]
+      }
+    }
+    routes = {
+      banter = "us.amazon.nova-pro-v1:0"
+      guard  = "us.amazon.nova-lite-v1:0"
     }
   }
-  routes = {
-    banter = {
-      model_id            = "us.amazon.nova-pro-v1:0"
-      speaks              = true
-      max_output_tokens   = 300
-      input_usd_per_mtok  = 0.80
-      output_usd_per_mtok = 3.20
-    }
-    guard = {
-      model_id            = "us.amazon.nova-lite-v1:0"
-      speaks              = false
-      max_output_tokens   = 5
-      input_usd_per_mtok  = 0.06
-      output_usd_per_mtok = 0.24
-    }
-    reflection = {
-      model_id            = "us.amazon.nova-pro-v1:0"
-      speaks              = false
-      max_output_tokens   = 4000
-      input_usd_per_mtok  = 0.80
-      output_usd_per_mtok = 3.20
-    }
-  }
-  budget  = { usd_per_day = 1, usd_per_month = 20, soft_ratio = 0.8, lines_per_hour = 30 }
-  catchup = { age_half_life_hours = 12, lines_half_life = 14 }
 }
 
 
@@ -219,22 +194,17 @@ run "no_review_creates_nothing" {
 
   assert {
     condition     = length(aws_lambda_function.review) + length(aws_scheduler_schedule.review) + length(aws_iam_role.review) + length(aws_iam_role.review_scheduler) + length(aws_cloudwatch_log_group.review) + length(data.archive_file.review) == 0
-    error_message = "Without var.review no review resource exists."
+    error_message = "Without review_schedule no review resource exists."
   }
 
   assert {
     condition     = length(aws_lambda_function.review_page) + length(aws_lambda_function_url.review_page) + length(aws_lambda_permission.review_page) + length(aws_lambda_permission.review_page_invoke_function) + length(aws_cloudfront_origin_access_control.review_page) + length(aws_cloudfront_origin_request_policy.review_page) + length(aws_cloudfront_response_headers_policy.review_page) + length(aws_iam_role.review_page) + length(aws_cloudwatch_log_group.review_page) + length(data.archive_file.review_page) == 0
-    error_message = "Without var.review no review page resource exists."
+    error_message = "Without review_schedule no review page resource exists."
   }
 
   assert {
     condition     = length([for origin in aws_cloudfront_distribution.this.origin : origin if origin.origin_id == "review-page"]) == 0 && length([for behavior in aws_cloudfront_distribution.this.ordered_cache_behavior : behavior if behavior.path_pattern == "/review/*"]) == 0
-    error_message = "Without var.review the distribution has no review origin or behavior."
-  }
-
-  assert {
-    condition     = !contains(keys(jsondecode(aws_s3_object.brain_config.content)), "review")
-    error_message = "brain.json has no review table, so the brain's import stays off."
+    error_message = "Without review_schedule the distribution has no review origin or behavior."
   }
 
   assert {
@@ -248,48 +218,24 @@ run "no_review_creates_nothing" {
   }
 }
 
-run "review_defaults_and_wiring" {
+run "review_is_wired_to_the_schedule_and_the_config" {
   command = plan
   variables {
-    review = {}
-    routes = {
-      banter = {
-        model_id            = "us.amazon.nova-pro-v1:0"
-        speaks              = true
-        max_output_tokens   = 300
-        input_usd_per_mtok  = 0.80
-        output_usd_per_mtok = 3.20
+    review_schedule = "cron(45 4 * * ? *)"
+    config = {
+      timezone = "America/Los_Angeles"
+      networks = { efnet = { servers = ["irc.example.net"] } }
+      routes = {
+        banter = "us.amazon.nova-pro-v1:0"
+        review = "us.anthropic.claude-sonnet-4-6"
       }
-      guard = {
-        model_id            = "us.amazon.nova-lite-v1:0"
-        speaks              = false
-        max_output_tokens   = 5
-        input_usd_per_mtok  = 0.06
-        output_usd_per_mtok = 0.24
-      }
-      reflection = {
-        model_id            = "us.amazon.nova-pro-v1:0"
-        speaks              = false
-        max_output_tokens   = 4000
-        input_usd_per_mtok  = 0.80
-        output_usd_per_mtok = 3.20
-      }
-      review = {
-        model_id          = "us.anthropic.claude-sonnet-4-6"
-        speaks            = false
-        max_output_tokens = 600
-      }
+      review = { checks_per_day = 5 }
     }
   }
 
   assert {
     condition     = aws_scheduler_schedule.review[0].schedule_expression == "cron(45 4 * * ? *)" && aws_scheduler_schedule.review[0].schedule_expression_timezone == "America/Los_Angeles" && aws_scheduler_schedule.review[0].target[0].arn == "arn:aws:lambda:us-west-2:123456789012:function:camosur-review"
-    error_message = "The schedule defaults to 04:45 in the module's timezone and targets the review function."
-  }
-
-  assert {
-    condition     = alltrue([for key, want in { bucket = "camosur-data-123456789012", checks_per_day = 3, trust = 0.9, max_calls = 30, requests_per_minute = 10, chattiness_floor = "quiet", chattiness_ceiling = "lively" } : jsondecode(aws_s3_object.brain_config.content).review[key] == want]) && length(jsondecode(aws_s3_object.brain_config.content).review) == 7
-    error_message = "brain.json carries the review table with the data bucket and the defaults."
+    error_message = "The schedule runs in config.timezone and targets the review function."
   }
 
   assert {
@@ -303,32 +249,18 @@ run "review_defaults_and_wiring" {
   }
 
   assert {
-    condition     = toset([for source in data.archive_file.review[0].source : source.filename]) == toset(["review.py", "camosur.toml"])
-    error_message = "A review route ships camosur.toml beside the handler."
+    condition     = toset([for source in data.archive_file.review[0].source : source.filename]) == toset(["review.py", "camosur.json"]) && one([for source in data.archive_file.review[0].source : source.content if source.filename == "camosur.json"]) == aws_s3_object.config.content
+    error_message = "The job gets the same camosur.json as the instance."
   }
 
   assert {
-    condition     = strcontains(local.review_config, "[routes.\"review\"]") && strcontains(local.review_config, "model_id = \"us.anthropic.claude-sonnet-4-6\"") && strcontains(local.review_config, "[routes.\"banter\"]") && strcontains(local.review_config, "[review]") && strcontains(local.review_config, "chattiness_ceiling = \"lively\"") && strcontains(local.review_config, "[networks.\"efnet\"]") && strcontains(local.review_config, "enabled = true")
-    error_message = "camosur.toml carries every route, a network stub, reflection and the review knobs."
-  }
-
-  assert {
-    condition = alltrue([
-      for s in jsondecode(aws_iam_role_policy.review[0].policy).Statement : s.Sid != "WriteRuns" || (s.Action == "s3:PutObject" && s.Resource == "arn:aws:s3:::camosur-data-123456789012/review/*")
-    ])
+    condition     = alltrue([for s in jsondecode(aws_iam_role_policy.review[0].policy).Statement : s.Sid != "WriteRuns" || (s.Action == "s3:PutObject" && s.Resource == "arn:aws:s3:::camosur-data-123456789012/review/*")])
     error_message = "The job writes only under review/."
   }
 
   assert {
-    condition = alltrue([
-      for s in jsondecode(aws_iam_role_policy.review[0].policy).Statement : !contains(["BedrockInvokeProfile", "BedrockInvokeProfiledModel"], s.Sid) || alltrue([for r in flatten([s.Resource]) : strcontains(r, "claude-sonnet-4-6")])
-    ])
-    error_message = "Bedrock grants name the review route's model and no other."
-  }
-
-  assert {
-    condition     = toset([for s in jsondecode(aws_iam_role_policy.review[0].policy).Statement : s.Sid]) == toset(["OwnLogs", "ReadRequirements", "ListDataBucket", "ReadReplicaAndRuns", "WriteRuns", "BedrockInvokeProfile", "BedrockInvokeProfiledModel"])
-    error_message = "The review role holds the logs, the lock, the replica and runs, and the review model, and nothing else."
+    condition     = toset([for s in jsondecode(aws_iam_role_policy.review[0].policy).Statement : s.Sid]) == toset(["OwnLogs", "ReadRequirements", "ListDataBucket", "ReadReplicaAndRuns", "WriteRuns", "InvokeConverse"]) && one([for s in jsondecode(aws_iam_role_policy.review[0].policy).Statement : s.Resource if s.Sid == "InvokeConverse"]) == "arn:aws:lambda:us-west-2:123456789012:function:camosur-converse"
+    error_message = "The review role holds the logs, the lock, the replica and runs, and the proxy, and nothing else."
   }
 
   assert {
@@ -345,7 +277,7 @@ run "review_defaults_and_wiring" {
 run "review_page_is_served_through_cloudfront" {
   command = plan
   variables {
-    review = {}
+    review_schedule = "rate(1 day)"
   }
 
   assert {
@@ -394,60 +326,32 @@ run "review_page_is_served_through_cloudfront" {
   }
 }
 
-run "review_without_a_route_ships_no_config" {
+run "review_without_a_route_reaches_no_model" {
   command = plan
   variables {
-    review = { schedule = "rate(1 day)", chattiness_floor = "Shy", chattiness_ceiling = "chatty" }
+    review_schedule = "rate(1 day)"
+    config = {
+      networks = { efnet = { servers = ["irc.example.net"] } }
+      routes   = { banter = "us.amazon.nova-pro-v1:0" }
+    }
   }
 
   assert {
-    condition     = toset([for source in data.archive_file.review[0].source : source.filename]) == toset(["review.py"])
-    error_message = "With no review route the job runs without a judge and ships no config."
-  }
-
-  assert {
-    condition     = aws_scheduler_schedule.review[0].schedule_expression == "rate(1 day)" && jsondecode(aws_s3_object.brain_config.content).review.chattiness_floor == "shy"
-    error_message = "The schedule is passed through and level names are normalized."
+    condition     = aws_scheduler_schedule.review[0].schedule_expression == "rate(1 day)" && aws_scheduler_schedule.review[0].schedule_expression_timezone == "UTC"
+    error_message = "The schedule is passed through, in UTC without config.timezone."
   }
 
   assert {
     condition     = toset([for s in jsondecode(aws_iam_role_policy.review[0].policy).Statement : s.Sid]) == toset(["OwnLogs", "ReadRequirements", "ListDataBucket", "ReadReplicaAndRuns", "WriteRuns"])
-    error_message = "Without a review route the role grants no Bedrock."
+    error_message = "Without a review route the role may not invoke the proxy."
   }
-}
-
-run "review_rejects_an_inverted_range" {
-  command = plan
-  variables {
-    review = { chattiness_floor = "lively", chattiness_ceiling = "quiet" }
-  }
-
-  expect_failures = [var.review]
-}
-
-run "review_rejects_an_unknown_level" {
-  command = plan
-  variables {
-    review = { chattiness_floor = "loud" }
-  }
-
-  expect_failures = [var.review]
 }
 
 run "review_rejects_a_bad_schedule" {
   command = plan
   variables {
-    review = { schedule = "daily at 4" }
+    review_schedule = "daily at 4"
   }
 
-  expect_failures = [var.review]
-}
-
-run "review_rejects_trust_above_one" {
-  command = plan
-  variables {
-    review = { trust = 1.5 }
-  }
-
-  expect_failures = [var.review]
+  expect_failures = [var.review_schedule]
 }

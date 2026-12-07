@@ -7,6 +7,8 @@ on:
     paths:
       - 'files/**'
       - 'lambda.tf'
+      - 'locals.tf'
+      - 'status.tf'
       - 'scripts/check-lock-hashes.awk'
       - 'scripts/check-lock-hashes.sh'
       - 'requirements-dev.txt'
@@ -18,6 +20,8 @@ on:
     paths:
       - 'files/**'
       - 'lambda.tf'
+      - 'locals.tf'
+      - 'status.tf'
       - 'scripts/check-lock-hashes.awk'
       - 'scripts/check-lock-hashes.sh'
       - 'requirements-dev.txt'

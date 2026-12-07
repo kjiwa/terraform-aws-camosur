@@ -40,45 +40,31 @@ module "camosur" {
   alert_email     = var.alert_email
   alarm_topic_arn = module.audit.audit_topic_arn
   domain_name     = var.domain_name
-  owner_handle    = "alice"
-  timezone        = "UTC"
-  disclosure      = "auto"
-  disclosure_note = "AI bot - https://camosur.com"
 
   requirements = file("${path.module}/requirements.txt")
   persona      = file("${path.module}/persona.example.toml")
 
-  networks = {
-    irc = {
-      servers     = [{ host = var.irc_server, port = 6697, tls = true }]
-      nicks       = ["camosur", "camosur_"]
-      realname    = "camosur"
-      owner_masks = [var.owner_mask]
-    }
-  }
+  config = {
+    timezone = "UTC"
+    owner    = { handle = "alice" }
 
-  routes = {
-    banter = {
-      model_id          = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
-      speaks            = true
-      max_output_tokens = 300
+    networks = {
+      irc = {
+        servers     = [{ host = var.irc_server }]
+        nicks       = ["camosur", "camosur_"]
+        owner_masks = [var.owner_mask]
+      }
     }
-    guard = {
-      model_id          = "us.amazon.nova-lite-v1:0"
-      speaks            = false
-      max_output_tokens = 30
-    }
-    reflection = {
-      model_id          = "us.amazon.nova-pro-v1:0"
-      speaks            = false
-      max_output_tokens = 4000
-    }
-  }
 
-  budget = {
-    usd_per_day    = 0.50
-    usd_per_month  = 5.00
-    soft_ratio     = 0.8
-    lines_per_hour = 30
+    routes = {
+      banter     = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+      guard      = "us.amazon.nova-lite-v1:0"
+      reflection = "us.amazon.nova-pro-v1:0"
+    }
+
+    budget = {
+      usd_per_day   = 0.50
+      usd_per_month = 5.00
+    }
   }
 }

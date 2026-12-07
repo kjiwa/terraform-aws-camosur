@@ -18,7 +18,7 @@ data "aws_ssm_parameter" "al2023" {
 }
 
 # The instance claims the address at boot; the PTR needs the forward A record
-# first. Toggling reverse_dns or ident changes user_data and relay.json, so it
+# first. Toggling reverse_dns or ident changes user_data and camosur.json, so it
 # costs one instance refresh and one reconnect.
 resource "aws_eip" "this" {
   count = var.reverse_dns ? 1 : 0

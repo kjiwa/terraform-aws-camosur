@@ -1,8 +1,8 @@
 """Daily review run: restore the Litestream replica, run `camosur review` on it and write
 the run to the data bucket.
 
-Ships alone as the function zip, with camosur.toml beside it when a review route names a
-judge. camosur and Litestream come from the instance's hash-locked requirements, so the
+Ships as the function zip with the instance's camosur.json beside it, whose `review` route,
+if any, names the judge. camosur and Litestream come from the instance's hash-locked requirements, so the
 job runs the code the brain runs.
 """
 
@@ -16,7 +16,7 @@ import boto3
 PACKAGES = "/tmp/packages"
 REQUIREMENTS = "/tmp/requirements.txt"
 DATABASE = "/tmp/camosur.db"
-CONFIG = os.path.join(os.path.dirname(__file__), "camosur.toml")
+CONFIG = os.path.join(os.path.dirname(__file__), "camosur.json")
 REQUIREMENTS_KEY = "relay/requirements.txt"
 
 
@@ -67,10 +67,10 @@ def review(data_bucket: str) -> None:
         "--db",
         DATABASE,
         "--out",
-        f"s3://{data_bucket}/review",
+        f"s3://{data_bucket}",
+        "--config",
+        CONFIG,
     ]
-    if os.path.exists(CONFIG):
-        command += ["--config", CONFIG]
     subprocess.run(command, check=True, env={**os.environ, "PYTHONPATH": PACKAGES})
 
 

@@ -1,5 +1,5 @@
 output "bucket_name" {
-  description = "Bucket holding the relay release, requirements, and rendered configs."
+  description = "Bucket holding the requirements, camosur.json and the persona."
   value       = aws_s3_bucket.this.id
 }
 
@@ -9,12 +9,12 @@ output "bucket_arn" {
 }
 
 output "data_bucket_name" {
-  description = "Bucket holding the Litestream SQLite replica."
+  description = "Bucket holding the Litestream SQLite replica and the published status, map and review files."
   value       = aws_s3_bucket.data.id
 }
 
 output "data_bucket_arn" {
-  description = "ARN of the Litestream data bucket."
+  description = "ARN of the data bucket."
   value       = aws_s3_bucket.data.arn
 }
 
@@ -31,11 +31,6 @@ output "instance_role_name" {
 output "instance_role_arn" {
   description = "IAM role ARN of the relay instance."
   value       = aws_iam_role.instance.arn
-}
-
-output "map_bucket_name" {
-  description = "Bucket holding published D&D hex maps, when enabled."
-  value       = var.map.enabled ? aws_s3_bucket.map[0].id : null
 }
 
 output "cloudfront_domain" {

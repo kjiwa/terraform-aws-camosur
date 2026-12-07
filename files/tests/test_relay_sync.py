@@ -17,8 +17,7 @@ FLOCK = shutil.which("flock", path=PATH)
 needs_flock = pytest.mark.skipif(FLOCK is None, reason="flock is not installed")
 KEYS = [
     "relay/requirements.txt",
-    "config/relay.json",
-    "config/brain.json",
+    "config/camosur.json",
     "config/persona.toml",
 ]
 
@@ -26,7 +25,7 @@ AWS = """#!/bin/sh
 printf 'aws timeout=%s %s\\n' "${STUB_TIMEOUT:-none}" "$*" >>"$STUB_LOG"
 if [ "$1" = s3api ]; then
   [ "$6" != "${STUB_FAIL_KEY:-}" ] || exit 255
-  printf '"etag-%s"\\n' "$6"
+  printf '"etag-%s%s"\\n' "$6" "${STUB_ETAG:-}"
   exit 0
 fi
 for _aws_dest in "$@"; do :; done
@@ -35,7 +34,16 @@ printf 'x\\n' >"$_aws_dest"
 
 PYTHON = """#!/bin/sh
 mkdir -p "$3/bin"
-cp "$STUB_BIN/pip" "$3/bin/pip"
+cp "$STUB_BIN/pip" "$STUB_BIN/camosur" "$3/bin/"
+"""
+
+CAMOSUR = """#!/bin/sh
+printf 'camosur %s\\n' "$*" >>"$STUB_LOG"
+printf 'owner_masks: stub!*@example.com\\n'
+if [ -n "${STUB_CHECK_FAILS:-}" ]; then
+  printf 'error: camosur.json: unknown key\\n' >&2
+  exit 1
+fi
 """
 
 PIP = """#!/bin/sh
@@ -71,6 +79,7 @@ STUBS = {
     "aws": AWS,
     "python3.13": PYTHON,
     "pip": PIP,
+    "camosur": CAMOSUR,
     "timeout": TIMEOUT,
     "systemctl": SYSTEMCTL,
     "sha256sum": SHA256SUM,
@@ -201,5 +210,28 @@ def test_the_lock_is_released_when_a_run_ends(host, env):
 def test_every_network_command_has_a_timeout(host):
     assert host.sync().returncode == 0
     calls = [line for line in host.log() if line.startswith(("aws ", "pip "))]
-    assert len(calls) == 9
+    assert len(calls) == 7
     assert [line for line in calls if " timeout=none " in line] == []
+
+
+def test_a_release_is_checked_before_it_is_activated_and_prints_nothing(host):
+    result = host.sync()
+    assert result.returncode == 0, result.stderr
+    release = (host.root / "state").read_text().strip()
+    config = host.root / "releases" / release / "camosur.json"
+    assert [line for line in host.log() if line.startswith("camosur ")] == [
+        f"camosur check --config {config}"
+    ]
+    assert "owner_masks" not in result.stdout + result.stderr
+
+
+def test_a_failed_check_keeps_the_running_release(host):
+    assert host.sync().returncode == 0
+    running = (host.root / "state").read_text()
+    current = os.readlink(host.root / "current")
+    result = host.sync(STUB_CHECK_FAILS="1", STUB_ETAG="2")
+    assert result.returncode != 0
+    assert "unknown key" in result.stderr
+    assert (host.root / "state").read_text() == running
+    assert os.readlink(host.root / "current") == current
+    assert len([line for line in host.log() if line.startswith("systemctl")]) == 1

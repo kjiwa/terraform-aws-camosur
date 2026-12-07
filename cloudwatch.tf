@@ -30,14 +30,14 @@ module "host_alarms" {
 
 resource "aws_cloudwatch_metric_alarm" "spend_soft" {
   alarm_name          = "${local.name}-spend-soft"
-  alarm_description   = "The brain has spent ${var.budget.soft_ratio * 100}% of its daily cap."
+  alarm_description   = "The brain has spent ${local.soft_ratio * 100}% of its daily cap."
   namespace           = local.name
   metric_name         = "SpendToday"
   statistic           = "Maximum"
   period              = 300
   evaluation_periods  = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
-  threshold           = var.budget.usd_per_day * var.budget.soft_ratio
+  threshold           = local.usd_per_day * local.soft_ratio
   treat_missing_data  = "notBreaching"
   alarm_actions       = [var.alarm_topic_arn]
   ok_actions          = [var.alarm_topic_arn]
@@ -52,7 +52,7 @@ resource "aws_cloudwatch_metric_alarm" "spend_hard" {
   period              = 300
   evaluation_periods  = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
-  threshold           = var.budget.usd_per_day
+  threshold           = local.usd_per_day
   treat_missing_data  = "notBreaching"
   alarm_actions       = [var.alarm_topic_arn]
   ok_actions          = [var.alarm_topic_arn]

@@ -3,7 +3,7 @@ locals {
   status_auth_header   = "X-Camosur-Token"
   status_token_key     = "camosur-token"
 
-  # Where the brain publishes the page's sections, in the relay bucket.
+  # Where camosur publishes the page's sections under out.
   status_object = "status/sections.json"
 
   # Built from known parts, not the parameter's arn: the policies embedding it
@@ -12,7 +12,7 @@ locals {
 
   status_plugin_environment = {
     STATUS_KEY_PARAMETER = local.status_key_parameter
-    STATUS_BUCKET        = aws_s3_bucket.this.id
+    STATUS_BUCKET        = aws_s3_bucket.data.id
     STATUS_OBJECT        = local.status_object
   }
 
@@ -29,7 +29,7 @@ locals {
         Sid      = "ReadSections"
         Effect   = "Allow"
         Action   = "s3:GetObject"
-        Resource = "${aws_s3_bucket.this.arn}/${local.status_object}"
+        Resource = "${aws_s3_bucket.data.arn}/${local.status_object}"
       },
     ]
   }

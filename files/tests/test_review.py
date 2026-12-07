@@ -20,29 +20,25 @@ def calls(monkeypatch, tmp_path):
     monkeypatch.setattr(review.subprocess, "run", run)
     monkeypatch.setattr(review.boto3, "client", lambda service: Client())
     monkeypatch.setattr(review, "DATABASE", str(tmp_path / "camosur.db"))
-    monkeypatch.setattr(review, "CONFIG", str(tmp_path / "camosur.toml"))
+    monkeypatch.setattr(review, "CONFIG", str(tmp_path / "camosur.json"))
     monkeypatch.setenv("DATA_BUCKET", "data")
     monkeypatch.setenv("RELAY_BUCKET", "relay")
     return recorded
 
 
-def test_runs_the_locked_install_the_restore_and_the_review_in_order(calls):
+def test_runs_the_locked_install_the_restore_and_the_review_in_order(calls, tmp_path):
     review.handler({}, None)
 
     assert calls[0][0] == ("download", "relay", "relay/requirements.txt")
     assert "--require-hashes" in calls[1][0]
     assert calls[2][0][1:3] == ["restore", "-o"]
     assert calls[2][0][-1] == "s3://data/camosur.db"
-    assert calls[3][0][-2:] == ["--out", "s3://data/review"]
-
-
-def test_the_judge_config_is_passed_only_when_it_ships(calls, tmp_path):
-    review.handler({}, None)
-    assert "--config" not in calls[-1][0]
-
-    (tmp_path / "camosur.toml").write_text("")
-    review.handler({}, None)
-    assert calls[-1][0][-2:] == ["--config", str(tmp_path / "camosur.toml")]
+    assert calls[3][0][-4:] == [
+        "--out",
+        "s3://data",
+        "--config",
+        str(tmp_path / "camosur.json"),
+    ]
 
 
 def test_a_failed_step_fails_the_invocation(monkeypatch, calls):

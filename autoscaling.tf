@@ -1,16 +1,14 @@
 resource "aws_autoscaling_group" "this" {
   name = "${local.name}-relay"
 
-  # The instance role's policy, the S3 objects, the data bucket's policy and the
-  # proxy function must exist before the first launch; Terraform infers no
-  # ordering from the launch template to them.
+  # The instance role's policy, the S3 objects and the proxy function must exist
+  # before the first launch; Terraform infers no ordering from the launch
+  # template to them.
   depends_on = [
     aws_iam_role_policy.instance,
     aws_s3_object.persona,
     aws_s3_object.requirements,
     aws_s3_object.config,
-    aws_s3_object.brain_config,
-    aws_s3_bucket_policy.data,
     aws_lambda_function.this,
   ]
 

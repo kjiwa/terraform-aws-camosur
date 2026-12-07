@@ -1,0 +1,32 @@
+{
+  "aws": {
+    "converse_function": "camosur-converse",
+    "log_group": "/camosur/relay",
+    "region": "us-west-2",
+    "weather_function": "camosur-weather"
+  },
+  "budget": {
+    "usd_per_day": 0.5,
+    "usd_per_month": 5
+  },
+  "family": "inet6",
+  "networks": {
+    "irc": {
+      "nicks": ["camosur", "camosur_"],
+      "owner_masks": ["alice!*@example.com"],
+      "servers": [{ "host": "irc.example.org" }]
+    }
+  },
+  "out": "s3://camosur-data-123456789012",
+  "owner": { "handle": "alice" },
+  "pages": {
+    "key": "ssm:/camosur/status-key",
+    "url": "https://example.com"
+  },
+  "routes": {
+    "banter": "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "guard": "us.amazon.nova-lite-v1:0",
+    "reflection": "us.amazon.nova-pro-v1:0"
+  },
+  "timezone": "UTC"
+}

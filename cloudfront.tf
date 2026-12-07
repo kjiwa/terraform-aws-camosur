@@ -69,6 +69,18 @@ resource "aws_cloudfront_response_headers_policy" "this" {
   }
 }
 
+resource "aws_cloudfront_origin_access_control" "map" {
+  name                              = "${local.name}-map"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+moved {
+  from = aws_cloudfront_origin_access_control.map[0]
+  to   = aws_cloudfront_origin_access_control.map
+}
+
 resource "aws_cloudfront_distribution" "this" {
   enabled         = true
   is_ipv6_enabled = true
@@ -99,17 +111,14 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
-  dynamic "origin" {
-    for_each = var.map.enabled ? [1] : []
-    content {
-      origin_id                = "map-s3"
-      domain_name              = aws_s3_bucket.map[0].bucket_regional_domain_name
-      origin_access_control_id = aws_cloudfront_origin_access_control.map[0].id
-    }
+  origin {
+    origin_id                = "map-s3"
+    domain_name              = aws_s3_bucket.data.bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.map.id
   }
 
   dynamic "origin" {
-    for_each = var.review == null ? [] : [1]
+    for_each = var.review_schedule == null ? [] : [1]
     content {
       origin_id                = "review-page"
       domain_name              = trimsuffix(trimprefix(aws_lambda_function_url.review_page[0].function_url, "https://"), "/")
@@ -166,22 +175,19 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
-  dynamic "ordered_cache_behavior" {
-    for_each = var.map.enabled ? [1] : []
-    content {
-      path_pattern               = "/map/*"
-      target_origin_id           = "map-s3"
-      viewer_protocol_policy     = "redirect-to-https"
-      allowed_methods            = ["GET", "HEAD"]
-      cached_methods             = ["GET", "HEAD"]
-      compress                   = true
-      cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
-      response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
-    }
+  ordered_cache_behavior {
+    path_pattern               = "/map/*"
+    target_origin_id           = "map-s3"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
   }
 
   dynamic "ordered_cache_behavior" {
-    for_each = var.review == null ? [] : [1]
+    for_each = var.review_schedule == null ? [] : [1]
     content {
       path_pattern           = "/review/*"
       target_origin_id       = "review-page"

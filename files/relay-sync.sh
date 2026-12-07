@@ -34,10 +34,9 @@ etag() {
 
 release_id() {
   _release_requirements="$(etag relay/requirements.txt)" || return 1
-  _release_relay_config="$(etag config/relay.json)" || return 1
-  _release_brain_config="$(etag config/brain.json)" || return 1
+  _release_config="$(etag config/camosur.json)" || return 1
   _release_persona="$(etag config/persona.toml)" || return 1
-  printf '%s%s%s%s' "$_release_requirements" "$_release_relay_config" "$_release_brain_config" "$_release_persona" | sha256sum | cut -c1-16
+  printf '%s%s%s' "$_release_requirements" "$_release_config" "$_release_persona" | sha256sum | cut -c1-16
 }
 
 fetch() {
@@ -49,11 +48,16 @@ build_release() {
   rm -rf "$_build_dir"
   mkdir -p "$_build_dir"
   fetch relay/requirements.txt "$_build_dir/requirements.txt"
-  fetch config/relay.json "$_build_dir/relay.json"
-  fetch config/brain.json "$_build_dir/brain.json"
+  fetch config/camosur.json "$_build_dir/camosur.json"
   fetch config/persona.toml "$_build_dir/persona.toml"
   "$PYTHON" -m venv "$_build_dir/venv"
   timeout "$PIP_TIMEOUT_SECONDS" "$_build_dir/venv/bin/pip" install --quiet --require-hashes -r "$_build_dir/requirements.txt"
+}
+
+# A release its own camosur rejects never replaces the running one. The report
+# on stdout names the owner masks, so only the errors reach the journal.
+check_release() {
+  "$RELEASES_DIR/$1/venv/bin/camosur" check --config "$RELEASES_DIR/$1/camosur.json" >/dev/null
 }
 
 activate() {
@@ -83,6 +87,7 @@ main() {
     return 0
   fi
   build_release "$_main_id"
+  check_release "$_main_id"
   activate "$_main_id"
   printf '%s\n' "$_main_id" >"$STATE_FILE"
   prune_releases "$_main_id" "$_main_previous"
