@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0] - 2026-12-07
+
+- Add the optional `review` variable (default `null`, nothing created): a daily review Lambda (`${name}-review`, `files/review.py`) started by EventBridge Scheduler at `review.schedule` (default 04:45 in `timezone`). It installs the relay bucket's hash-locked `requirements.txt`, which must pin `camosur` 0.10.0 or later, restores the Litestream replica, runs `camosur review` and writes the run under `review/` in the data bucket. Runs expire after 90 days.
+- With a `review` route in `routes`, the job ships a `camosur.toml` rendered from the routes and `review` settings and its role may invoke that route's model; without one the job runs without a judge.
+- `brain.json` gains a `review` table (`bucket` and the knobs) when `review` is set, which turns the brain's import of runs on. The instance role already reads the data bucket, so it gains no permission.
+- The review function joins the `Errors` and `Throttles` alarms to `alarm_topic_arn`.
+
 ## [0.5.0] - 2026-12-05
 
 - **Breaking:** the status key is write-only and leaves state. Upgrading writes a fresh key once, so status links issued before it stop working; users request new ones. Raise the new `status_key_version` (default 1) to rotate it again. `random` 3.7 or later is required.

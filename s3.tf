@@ -94,6 +94,24 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
     }
   }
 
+  # CASE# items in the database keep the corpus; the runs are reports.
+  dynamic "rule" {
+    for_each = var.review == null ? [] : [1]
+
+    content {
+      id     = "expire-review-runs"
+      status = "Enabled"
+
+      filter {
+        prefix = "review/"
+      }
+
+      expiration {
+        days = 90
+      }
+    }
+  }
+
   depends_on = [aws_s3_bucket_versioning.data]
 }
 

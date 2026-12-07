@@ -982,7 +982,7 @@ run "instance_reaches_the_proxy_and_the_data_bucket" {
       Action   = ["s3:GetBucketLocation", "s3:ListBucket", "s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
       Resource = ["arn:aws:s3:::camosur-data-123456789012", "arn:aws:s3:::camosur-data-123456789012/*"]
     }
-    error_message = "Replication reaches the data bucket only, with the actions Litestream documents."
+    error_message = "Replication reaches the data bucket only, with the actions Litestream documents; the brain reads review/ through the same grant."
   }
 }
 
@@ -1303,9 +1303,9 @@ run "built_arns_follow_the_partition" {
     condition = alltrue([
       for arn in flatten([
         [local.status_key_arn],
-        local.bedrock_profile_arns,
-        local.bedrock_profiled_model_arns,
-        local.bedrock_direct_model_arns,
+        values(local.bedrock_profile_arns),
+        values(local.bedrock_profiled_model_arns),
+        values(local.bedrock_direct_model_arns),
         [for s in jsondecode(aws_iam_role_policy.instance.policy).Statement : s.Resource if contains(["CompleteLaunchHook", "ClaimElasticIp"], s.Sid)],
       ]) : startswith(arn, "arn:aws-cn:")
     ])

@@ -398,3 +398,47 @@ variable "status_key_version" {
     error_message = "status_key_version must be a whole number of at least 1."
   }
 }
+
+variable "review" {
+  description = "Daily review job that measures the room, judges candidate slips and tunes chattiness; null creates nothing. The judge runs when routes has a review route."
+  type = object({
+    schedule            = optional(string, "cron(45 4 * * ? *)")
+    checks_per_day      = optional(number, 3)
+    trust               = optional(number, 0.9)
+    max_calls           = optional(number, 30)
+    requests_per_minute = optional(number, 10)
+    chattiness_floor    = optional(string, "quiet")
+    chattiness_ceiling  = optional(string, "lively")
+  })
+  default = null
+
+  validation {
+    condition     = var.review == null ? true : can(regex("^(cron|rate)\\(.+\\)$", var.review.schedule))
+    error_message = "review.schedule must be an EventBridge Scheduler cron(...) or rate(...) expression, evaluated in the timezone variable's zone."
+  }
+
+  validation {
+    condition     = var.review == null ? true : (var.review.checks_per_day >= 0 && floor(var.review.checks_per_day) == var.review.checks_per_day)
+    error_message = "review.checks_per_day must be a non-negative integer."
+  }
+
+  validation {
+    condition     = var.review == null ? true : (var.review.trust > 0 && var.review.trust <= 1)
+    error_message = "review.trust must be above 0 and at most 1."
+  }
+
+  validation {
+    condition     = var.review == null ? true : (var.review.max_calls > 0 && floor(var.review.max_calls) == var.review.max_calls && var.review.requests_per_minute > 0 && floor(var.review.requests_per_minute) == var.review.requests_per_minute)
+    error_message = "review.max_calls and review.requests_per_minute must be positive integers."
+  }
+
+  validation {
+    condition     = var.review == null ? true : alltrue([for level in [var.review.chattiness_floor, var.review.chattiness_ceiling] : contains(local.chattiness_names, lower(trimspace(level)))])
+    error_message = "review.chattiness_floor and review.chattiness_ceiling must be one of silent, shy, quiet, normal, chatty, lively."
+  }
+
+  validation {
+    condition     = var.review == null ? true : try(index(local.chattiness_names, lower(trimspace(var.review.chattiness_floor))) <= index(local.chattiness_names, lower(trimspace(var.review.chattiness_ceiling))), false)
+    error_message = "review.chattiness_floor must not be above review.chattiness_ceiling."
+  }
+}

@@ -43,7 +43,8 @@ resource "aws_iam_role_policy" "instance" {
         Resource = local.status_key_arn
       },
       # One statement over the bucket and its objects: GetBucketLocation and
-      # ListBucket apply to the first, the rest to the second.
+      # ListBucket apply to the first, the rest to the second. The objects
+      # include review/, which the brain reads; the review job writes it.
       {
         Sid      = "ReplicateDatabase"
         Effect   = "Allow"
@@ -154,15 +155,15 @@ resource "aws_iam_role_policy" "converse" {
             Sid      = "BedrockInvokeProfile"
             Effect   = "Allow"
             Action   = "bedrock:InvokeModel"
-            Resource = local.bedrock_profile_arns
+            Resource = values(local.bedrock_profile_arns)
           },
           # The condition limits the region wildcard to calls through these profiles.
           {
             Sid       = "BedrockInvokeProfiledModel"
             Effect    = "Allow"
             Action    = "bedrock:InvokeModel"
-            Resource  = local.bedrock_profiled_model_arns
-            Condition = { StringEquals = { "bedrock:InferenceProfileArn" = local.bedrock_profile_arns } }
+            Resource  = distinct(values(local.bedrock_profiled_model_arns))
+            Condition = { StringEquals = { "bedrock:InferenceProfileArn" = values(local.bedrock_profile_arns) } }
           },
         ] : statement if length(local.bedrock_profile_arns) > 0
       ],
@@ -171,7 +172,7 @@ resource "aws_iam_role_policy" "converse" {
           Sid      = "BedrockInvokeModel"
           Effect   = "Allow"
           Action   = "bedrock:InvokeModel"
-          Resource = local.bedrock_direct_model_arns
+          Resource = distinct(values(local.bedrock_direct_model_arns))
         }] : statement if length(local.bedrock_direct_model_arns) > 0
       ],
     )
