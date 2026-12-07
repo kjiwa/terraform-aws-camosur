@@ -140,57 +140,45 @@ override_resource {
   target          = aws_s3_bucket.data
   override_during = plan
   values = {
-    id  = "camosur-data-123456789012"
-    arn = "arn:aws:s3:::camosur-data-123456789012"
+    id                          = "camosur-data-123456789012"
+    arn                         = "arn:aws:s3:::camosur-data-123456789012"
+    bucket_regional_domain_name = "camosur-data-123456789012.s3.us-west-2.amazonaws.com"
   }
+}
+
+override_resource {
+  target          = aws_cloudfront_distribution.this
+  override_during = plan
+  values          = { arn = "arn:aws:cloudfront::123456789012:distribution/EXAMPLE" }
+}
+
+override_resource {
+  target          = aws_cloudfront_origin_access_control.map
+  override_during = plan
+  values          = { id = "E1MAPOAC12345" }
 }
 
 variables {
   alarm_topic_arn = "arn:aws:sns:us-west-2:123456789012:audit"
-  requirements    = "camosur[bedrock]==0.1.0a1\n"
+  requirements    = "camosur[bedrock]==0.13.0\n"
   persona         = "name = \"camosur\"\n"
   alert_email     = "ops@example.com"
   domain_name     = "example.com"
-  timezone        = "America/Los_Angeles"
-  disclosure      = "auto"
-  disclosure_note = "AI character"
-  owner_handle    = "op"
-  map             = { enabled = false }
 
-  networks = {
-    efnet = {
-      servers     = [{ host = "irc.example.net" }]
-      nicks       = ["relay", "relay_"]
-      realname    = "relay"
-      ident       = false
-      owner_masks = ["*!*op@example.net"]
+  config = {
+    timezone = "America/Los_Angeles"
+    networks = {
+      efnet = {
+        servers     = [{ host = "irc.example.net" }]
+        nicks       = ["relay", "relay_"]
+        owner_masks = ["*!*op@example.net"]
+      }
+    }
+    routes = {
+      banter = "us.amazon.nova-pro-v1:0"
+      guard  = "us.amazon.nova-lite-v1:0"
     }
   }
-  routes = {
-    banter = {
-      model_id            = "us.amazon.nova-pro-v1:0"
-      speaks              = true
-      max_output_tokens   = 300
-      input_usd_per_mtok  = 0.80
-      output_usd_per_mtok = 3.20
-    }
-    guard = {
-      model_id            = "us.amazon.nova-lite-v1:0"
-      speaks              = false
-      max_output_tokens   = 5
-      input_usd_per_mtok  = 0.06
-      output_usd_per_mtok = 0.24
-    }
-    reflection = {
-      model_id            = "us.amazon.nova-pro-v1:0"
-      speaks              = false
-      max_output_tokens   = 4000
-      input_usd_per_mtok  = 0.80
-      output_usd_per_mtok = 3.20
-    }
-  }
-  budget  = { usd_per_day = 1, usd_per_month = 20, soft_ratio = 0.8, lines_per_hour = 30 }
-  catchup = { age_half_life_hours = 12, lines_half_life = 14 }
 }
 
 run "egress_is_ipv6_or_s3_on_known_ports" {
@@ -233,7 +221,7 @@ run "reverse_dns_off_has_no_ipv4_path" {
   }
 
   assert {
-    condition     = jsondecode(aws_s3_object.config.content).networks.efnet.family == "inet6"
+    condition     = jsondecode(aws_s3_object.config.content).family == "inet6"
     error_message = "With reverse_dns off the relay connects over IPv6."
   }
 
@@ -285,7 +273,7 @@ run "reverse_dns_on_builds_the_ipv4_path" {
   }
 
   assert {
-    condition     = jsondecode(aws_s3_object.config.content).networks.efnet.family == "inet"
+    condition     = jsondecode(aws_s3_object.config.content).family == "inet"
     error_message = "With reverse_dns on the relay connects over IPv4."
   }
 
@@ -333,11 +321,6 @@ run "ident_off_opens_nothing" {
   }
 
   assert {
-    condition     = jsondecode(aws_s3_object.config.content).networks.efnet.ident == false
-    error_message = "With ident off relay.json says so."
-  }
-
-  assert {
     condition     = !strcontains(base64decode(regex("readonly RELAY_UNIT=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]), "CAP_NET_BIND_SERVICE")
     error_message = "With ident off the unit holds no capability."
   }
@@ -346,14 +329,16 @@ run "ident_off_opens_nothing" {
 run "ident_on_allowlists_each_server_address" {
   command = plan
   variables {
-    networks = {
-      efnet = {
-        servers     = [{ host = "irc.example.net" }]
-        nicks       = ["relay", "relay_"]
-        realname    = "relay"
-        ident       = true
-        owner_masks = ["*!*op@example.net"]
+    config = {
+      networks = {
+        efnet = {
+          servers     = [{ host = "irc.example.net" }]
+          nicks       = ["relay"]
+          ident       = true
+          owner_masks = ["*!*op@example.net"]
+        }
       }
+      routes = { banter = "us.amazon.nova-pro-v1:0" }
     }
   }
 
@@ -381,11 +366,6 @@ run "ident_on_allowlists_each_server_address" {
   }
 
   assert {
-    condition     = jsondecode(aws_s3_object.config.content).networks.efnet.ident == true
-    error_message = "With ident on relay.json says so."
-  }
-
-  assert {
     condition     = strcontains(base64decode(regex("readonly RELAY_UNIT=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]), "AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\n")
     error_message = "With ident on the unit may bind tcp/113."
   }
@@ -405,15 +385,22 @@ run "ident_with_reverse_dns_allowlists_ipv4_servers" {
   command = plan
   variables {
     reverse_dns = true
-    networks = {
-      efnet = {
-        servers     = [{ host = "irc.example.net" }]
-        nicks       = ["relay", "relay_"]
-        realname    = "relay"
-        ident       = true
-        owner_masks = ["*!*op@example.net"]
+    config = {
+      networks = {
+        efnet = {
+          servers     = ["irc.example.net:6697"]
+          nicks       = ["relay"]
+          ident       = true
+          owner_masks = ["*!*op@example.net"]
+        }
       }
+      routes = { banter = "us.amazon.nova-pro-v1:0" }
     }
+  }
+
+  assert {
+    condition     = keys(data.dns_a_record_set.ident) == ["irc.example.net"]
+    error_message = "A host:port server string is resolved by its host."
   }
 
   assert {
@@ -449,13 +436,12 @@ run "iam_statements_stay_scoped" {
             "${aws_cloudwatch_log_group.relay.arn}:*",
             "${aws_s3_bucket.this.arn}/relay/*",
             "${aws_s3_bucket.this.arn}/config/*",
-            "${aws_s3_bucket.this.arn}/status/sections.json",
             "arn:aws:ssm:us-west-2:123456789012:parameter/camosur/status-key",
             "arn:aws:autoscaling:us-west-2:123456789012:autoScalingGroup:*:autoScalingGroupName/${aws_autoscaling_group.this.name}",
           ], resource)
       ])
     ])
-    error_message = "Every statement targets the proxy function, the two buckets (the relay bucket only at relay/, config/ and the status object), the log group, the status key or the group; only PutMetricData is on * and it is namespace-conditioned."
+    error_message = "Every statement targets the proxy function, the two buckets (the relay bucket only at relay/ and config/), the log group, the status key or the group; only PutMetricData is on * and it is namespace-conditioned."
   }
 }
 
@@ -502,8 +488,8 @@ run "relay_logs_are_shipped_to_a_log_group" {
   }
 
   assert {
-    condition     = jsondecode(aws_s3_object.config.content).log_group == aws_cloudwatch_log_group.relay.name
-    error_message = "relay.json names the log group."
+    condition     = jsondecode(aws_s3_object.config.content).aws.log_group == aws_cloudwatch_log_group.relay.name
+    error_message = "camosur.json names the log group."
   }
 
   assert {
@@ -524,59 +510,16 @@ run "relay_logs_are_shipped_to_a_log_group" {
   }
 }
 
-run "instance_role_has_no_table_access" {
-  command = plan
-
-  assert {
-    condition     = alltrue([for statement in jsondecode(aws_iam_role_policy.instance.policy).Statement : statement.Sid != "UseTable"])
-    error_message = "The instance role no longer reaches the table."
-  }
-}
-
-run "both_configs_carry_the_network" {
-  command = plan
-
-  assert {
-    condition     = contains(keys(jsondecode(aws_s3_object.config.content).networks), "efnet") && contains(keys(jsondecode(local.brain_config).networks), "efnet")
-    error_message = "relay.json and brain.json name the networks that prefix every stored key."
-  }
-}
-
-run "a_network_name_that_breaks_keys_is_rejected" {
-  command = plan
-  variables {
-    networks = {
-      "EF#net" = {
-        servers     = [{ host = "irc.example.net" }]
-        nicks       = ["relay"]
-        realname    = "relay"
-        owner_masks = ["*!*op@example.net"]
-      }
-    }
-  }
-
-  expect_failures = [var.networks]
-}
-
-run "relay_config_carries_the_nicks_and_no_table" {
-  command = plan
-
-  assert {
-    condition     = tolist(jsondecode(aws_s3_object.config.content).networks.efnet.nicks) == var.networks.efnet.nicks && !contains(keys(jsondecode(aws_s3_object.config.content)), "table")
-    error_message = "relay.json carries the nicks and no table: the runner reads the database from --db."
-  }
-}
-
 run "units_run_the_runner_on_the_state_directory_database" {
   command = plan
 
   assert {
-    condition     = strcontains(local.relay_unit, "ExecStart=/opt/relay/current/venv/bin/camosur run --only relay --relay /opt/relay/current/relay.json --db /var/lib/camosur/camosur.db\n")
+    condition     = strcontains(local.relay_unit, "ExecStart=/opt/relay/current/venv/bin/camosur run --only relay --config /opt/relay/current/camosur.json --db /var/lib/camosur/camosur.db\n")
     error_message = "The relay unit runs `camosur run --only relay` on /var/lib/camosur/camosur.db."
   }
 
   assert {
-    condition     = strcontains(local.brain_unit, "ExecStart=/opt/relay/current/venv/bin/camosur run --only brain --brain /opt/relay/current/brain.json --db /var/lib/camosur/camosur.db\n")
+    condition     = strcontains(local.brain_unit, "ExecStart=/opt/relay/current/venv/bin/camosur run --only brain --config /opt/relay/current/camosur.json --db /var/lib/camosur/camosur.db\n")
     error_message = "The brain unit runs `camosur run --only brain` on the same database."
   }
 
@@ -647,8 +590,8 @@ run "boot_installs_every_unit_and_waits_for_all_three" {
   }
 
   assert {
-    condition     = base64decode(regex("readonly RELAY_ENV=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]) == "AWS_DEFAULT_REGION=us-west-2\nAWS_USE_DUALSTACK_ENDPOINT=true\nRELAY_BUCKET=camosur-relay-123456789012\n"
-    error_message = "/etc/relay/env names the region, the dual-stack endpoints and the relay bucket."
+    condition     = base64decode(regex("readonly RELAY_ENV=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]) == "AWS_DEFAULT_REGION=us-west-2\nAWS_USE_DUALSTACK_ENDPOINT=true\nRELAY_BUCKET=camosur-relay-123456789012\nMETRIC_NAMESPACE=camosur\n"
+    error_message = "/etc/relay/env names the region, the dual-stack endpoints, the relay bucket and the metric namespace."
   }
 
   assert {
@@ -657,104 +600,16 @@ run "boot_installs_every_unit_and_waits_for_all_three" {
   }
 }
 
-run "empty_nicks_are_rejected" {
-  command = plan
-  variables {
-    networks = {
-      efnet = {
-        servers     = [{ host = "irc.example.net" }]
-        nicks       = []
-        realname    = "relay"
-        owner_masks = ["*!*op@example.net"]
-      }
-    }
-  }
-
-  expect_failures = [var.networks]
-}
-
-run "empty_servers_are_rejected" {
-  command = plan
-  variables {
-    networks = {
-      efnet = {
-        servers     = []
-        nicks       = ["relay"]
-        realname    = "relay"
-        owner_masks = ["*!*op@example.net"]
-      }
-    }
-  }
-
-  expect_failures = [var.networks]
-}
-
-run "malformed_fingerprints_are_rejected" {
-  command = plan
-  variables {
-    networks = {
-      efnet = {
-        servers     = [{ host = "irc.example.net", fingerprint = "AB:CD" }]
-        nicks       = ["relay"]
-        realname    = "relay"
-        owner_masks = ["*!*op@example.net"]
-      }
-    }
-  }
-
-  expect_failures = [var.networks]
-}
-
-run "pinned_fingerprints_reach_relay_json" {
-  command = plan
-  variables {
-    networks = {
-      efnet = {
-        servers     = [{ host = "irc.example.net", fingerprint = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }]
-        nicks       = ["relay"]
-        realname    = "relay"
-        owner_masks = ["*!*op@example.net"]
-      }
-    }
-  }
-
-  assert {
-    condition     = jsondecode(aws_s3_object.config.content).networks.efnet.servers[0].fingerprint == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    error_message = "relay.json carries the pinned fingerprint."
-  }
-}
-
 run "converse_policy_bedrock_is_exactly_the_route_models" {
   command = plan
   variables {
-    routes = {
-      banter = {
-        model_id            = "us.amazon.nova-pro-v1:0"
-        speaks              = true
-        max_output_tokens   = 300
-        input_usd_per_mtok  = 0.80
-        output_usd_per_mtok = 3.20
-      }
-      west_marches = {
-        model_id            = "us.amazon.nova-pro-v1:0"
-        speaks              = true
-        max_output_tokens   = 1500
-        input_usd_per_mtok  = 0.80
-        output_usd_per_mtok = 3.20
-      }
-      reflection = {
-        model_id            = "us.amazon.nova-lite-v1:0"
-        speaks              = false
-        max_output_tokens   = 4000
-        input_usd_per_mtok  = 0.06
-        output_usd_per_mtok = 0.24
-      }
-      guard = {
-        model_id            = "us.amazon.nova-lite-v1:0"
-        speaks              = false
-        max_output_tokens   = 5
-        input_usd_per_mtok  = 0.06
-        output_usd_per_mtok = 0.24
+    config = {
+      networks = { efnet = { servers = ["irc.example.net"] } }
+      routes = {
+        banter       = "us.amazon.nova-pro-v1:0"
+        west_marches = "bedrock:us.amazon.nova-pro-v1:0"
+        guard        = { model = "us.amazon.nova-lite-v1:0", max_context_tokens = 4096 }
+        review       = { model = "amazon.nova-micro-v1:0" }
       }
     }
   }
@@ -768,8 +623,9 @@ run "converse_policy_bedrock_is_exactly_the_route_models" {
       "arn:aws:bedrock:us-west-2:123456789012:inference-profile/us.amazon.nova-lite-v1:0",
       "arn:aws:bedrock:*::foundation-model/amazon.nova-pro-v1:0",
       "arn:aws:bedrock:*::foundation-model/amazon.nova-lite-v1:0",
+      "arn:aws:bedrock:us-west-2::foundation-model/amazon.nova-micro-v1:0",
     ])
-    error_message = "Bedrock resources are the route profiles and their foundation models, nothing else."
+    error_message = "Bedrock resources are the route profiles and their foundation models, and a direct model, nothing else."
   }
 
   assert {
@@ -779,74 +635,6 @@ run "converse_policy_bedrock_is_exactly_the_route_models" {
     ])
     error_message = "Foundation-model access is conditioned on the route profiles."
   }
-}
-
-run "daily_cap_above_monthly_is_rejected" {
-  command = plan
-  variables {
-    budget = { usd_per_day = 30, usd_per_month = 20, soft_ratio = 0.8, lines_per_hour = 30 }
-  }
-
-  expect_failures = [var.budget]
-}
-
-run "empty_owner_masks_and_accounts_are_rejected" {
-  command = plan
-  variables {
-    networks = {
-      efnet = {
-        servers     = [{ host = "irc.example.net" }]
-        nicks       = ["relay"]
-        realname    = "relay"
-        owner_masks = []
-      }
-    }
-  }
-
-  expect_failures = [var.networks]
-}
-
-run "owner_accounts_without_masks_and_sasl_env_reach_configs" {
-  command = plan
-  variables {
-    networks = {
-      libera = {
-        servers           = [{ host = "irc.example.net" }]
-        nicks             = ["relay"]
-        realname          = "relay"
-        owner_accounts    = ["op_acct"]
-        sasl_username     = "relay"
-        sasl_password_env = "LIBERA_SASL_PASS" #gitleaks:allow
-      }
-    }
-  }
-
-  assert {
-    condition     = tolist(jsondecode(aws_s3_object.brain_config.content).networks.libera.owner_accounts) == tolist(["op_acct"])
-    error_message = "brain.json carries owner_accounts."
-  }
-
-  assert {
-    condition     = jsondecode(aws_s3_object.config.content).networks.libera.sasl_username == "relay" && jsondecode(aws_s3_object.config.content).networks.libera.sasl_password_env == "LIBERA_SASL_PASS" #gitleaks:allow
-    error_message = "relay.json carries sasl_username and sasl_password_env without secrets."
-  }
-}
-
-run "sasl_password_env_without_username_is_rejected" {
-  command = plan
-  variables {
-    networks = {
-      libera = {
-        servers           = [{ host = "irc.example.net" }]
-        nicks             = ["relay"]
-        realname          = "relay"
-        owner_accounts    = ["op_acct"]
-        sasl_password_env = "LIBERA_SASL_PASS" #gitleaks:allow
-      }
-    }
-  }
-
-  expect_failures = [var.networks]
 }
 
 run "zips_carry_their_packages_and_the_shared_kernel" {
@@ -873,8 +661,11 @@ run "zips_carry_their_packages_and_the_shared_kernel" {
   }
 
   assert {
-    condition     = strcontains(file("${path.module}/files/relay-sync.sh"), "fetch config/persona.toml \"$_build_dir/persona.toml\"") && !strcontains(file("${path.module}/files/relay-sync.sh"), "relay/relay.zip")
-    error_message = "relay-sync.sh fetches config/persona.toml and does not reference relay/relay.zip."
+    condition = alltrue([
+      for key in [aws_s3_object.config.key, aws_s3_object.persona.key, aws_s3_object.requirements.key] :
+      strcontains(file("${path.module}/files/relay-sync.sh"), "fetch ${key} ")
+    ])
+    error_message = "relay-sync.sh fetches every object the module uploads."
   }
 }
 
@@ -882,8 +673,8 @@ run "status_page_is_wired_to_the_brain_and_the_edge" {
   command = plan
 
   assert {
-    condition     = jsondecode(aws_s3_object.brain_config.content).status == { url = "https://example.com", parameter = "/camosur/status-key", bucket = "camosur-relay-123456789012" }
-    error_message = "brain.json names the status page URL, the signing key parameter and the bucket the sections go to."
+    condition     = jsondecode(aws_s3_object.config.content).pages == { url = "https://example.com", key = "ssm:/camosur/status-key" } && jsondecode(aws_s3_object.config.content).out == "s3://camosur-data-123456789012"
+    error_message = "camosur.json links the pages from the apex, signs them with the status key and publishes to the data bucket."
   }
 
   assert {
@@ -895,19 +686,7 @@ run "status_page_is_wired_to_the_brain_and_the_edge" {
   }
 
   assert {
-    condition = one([
-      for statement in jsondecode(aws_iam_role_policy.instance.policy).Statement : statement if statement.Sid == "PublishStatus"
-      ]) == {
-      Sid      = "PublishStatus"
-      Effect   = "Allow"
-      Action   = "s3:PutObject"
-      Resource = "arn:aws:s3:::camosur-relay-123456789012/status/sections.json"
-    }
-    error_message = "The instance writes only the status object."
-  }
-
-  assert {
-    condition     = local.status_plugin_environment == { STATUS_KEY_PARAMETER = "/camosur/status-key", STATUS_BUCKET = "camosur-relay-123456789012", STATUS_OBJECT = "status/sections.json" }
+    condition     = local.status_plugin_environment == { STATUS_KEY_PARAMETER = "/camosur/status-key", STATUS_BUCKET = "camosur-data-123456789012", STATUS_OBJECT = "status/sections.json" }
     error_message = "The plugin reads the published object and the key parameter, and needs no table, timezone or budget."
   }
 
@@ -916,7 +695,7 @@ run "status_page_is_wired_to_the_brain_and_the_edge" {
       Sid      = "ReadSections"
       Effect   = "Allow"
       Action   = "s3:GetObject"
-      Resource = "arn:aws:s3:::camosur-relay-123456789012/status/sections.json"
+      Resource = "arn:aws:s3:::camosur-data-123456789012/status/sections.json"
     } && length(local.status_plugin_policy.Statement) == 2
     error_message = "The plugin reads the signing key and the status object, nothing else."
   }
@@ -942,23 +721,14 @@ run "status_page_is_wired_to_the_brain_and_the_edge" {
   }
 }
 
-run "brain_config_names_the_proxy_and_the_log_group" {
-  command = plan
-
-  assert {
-    condition     = jsondecode(aws_s3_object.brain_config.content).bedrock_function == "camosur-converse" && jsondecode(aws_s3_object.brain_config.content).log_group == aws_cloudwatch_log_group.relay.name && !contains(keys(jsondecode(aws_s3_object.brain_config.content)), "table")
-    error_message = "brain.json names the proxy function and the relay log group, and no table."
-  }
-}
-
 run "instance_reaches_the_proxy_and_the_data_bucket" {
   command = plan
 
   assert {
     condition = toset([for statement in jsondecode(aws_iam_role_policy.instance.policy).Statement : statement.Sid]) == toset([
-      "InvokeConverse", "InvokeWeather", "ReadStatusKey", "ReplicateDatabase", "PublishStatus", "ReadRelayBucket", "ListRelayBucket", "CompleteLaunchHook", "ShipRelayLogs", "PublishSiteUp",
+      "InvokeConverse", "InvokeWeather", "ReadStatusKey", "ReplicateDatabase", "ReadRelayBucket", "ListRelayBucket", "CompleteLaunchHook", "ShipRelayLogs", "PublishSiteUp",
     ])
-    error_message = "The instance allowlist is the four new statements and the five it had, less the table."
+    error_message = "The instance allowlist is exactly these statements."
   }
 
   assert {
@@ -982,7 +752,7 @@ run "instance_reaches_the_proxy_and_the_data_bucket" {
       Action   = ["s3:GetBucketLocation", "s3:ListBucket", "s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
       Resource = ["arn:aws:s3:::camosur-data-123456789012", "arn:aws:s3:::camosur-data-123456789012/*"]
     }
-    error_message = "Replication reaches the data bucket only, with the actions Litestream documents; the brain reads review/ through the same grant."
+    error_message = "Replication reaches the data bucket only, with the actions Litestream documents; the brain publishes and reads under out through the same grant."
   }
 }
 
@@ -1098,125 +868,8 @@ run "status_key_version_rejects_zero" {
   expect_failures = [var.status_key_version]
 }
 
-run "botlist_renders_into_relay_config" {
+run "maps_are_served_from_the_data_bucket_and_nothing_else_is" {
   command = plan
-
-  variables {
-    networks = {
-      tilde = {
-        servers          = [{ host = "irc.tilde.chat" }]
-        nicks            = ["camosur"]
-        realname         = "camosur"
-        ident            = false
-        botlist          = true
-        maintainer       = "daVE|"
-        description      = "AI conversational IRC bot"
-        botlist_commands = ["!dnd"]
-        owner_masks      = ["*!*k@example"]
-      }
-    }
-  }
-
-  assert {
-    condition = (
-      jsondecode(aws_s3_object.config.content).networks.tilde.botlist == true &&
-      jsondecode(aws_s3_object.config.content).networks.tilde.maintainer == "daVE|" &&
-      jsondecode(aws_s3_object.config.content).networks.tilde.description == "AI conversational IRC bot" &&
-      jsondecode(aws_s3_object.config.content).networks.tilde.botlist_commands == ["!dnd"]
-    )
-    error_message = "relay.json carries botlist metadata for networks with botlist enabled."
-  }
-}
-
-run "botlist_commands_omitted_when_unset_and_ignore_prefixes_rendered" {
-  command = plan
-
-  variables {
-    ignore_prefixes = ["!", ".", "?"]
-    networks = {
-      tilde = {
-        servers         = [{ host = "irc.tilde.chat" }]
-        nicks           = ["camosur"]
-        realname        = "camosur"
-        ident           = false
-        botlist         = true
-        maintainer      = "daVE|"
-        description     = "AI conversational IRC bot"
-        owner_masks     = ["*!*k@example"]
-        ignore_prefixes = []
-      }
-    }
-  }
-
-  assert {
-    condition = (
-      !contains(keys(jsondecode(aws_s3_object.config.content).networks.tilde), "botlist_commands") &&
-      jsondecode(aws_s3_object.brain_config.content).ignore_prefixes == ["!", ".", "?"] &&
-      jsondecode(aws_s3_object.brain_config.content).networks.tilde.ignore_prefixes == []
-    )
-    error_message = "Unset botlist_commands is omitted from relay.json and ignore_prefixes renders into brain.json."
-  }
-}
-
-run "botlist_requires_maintainer" {
-  command = plan
-
-  variables {
-    networks = {
-      tilde = {
-        servers     = [{ host = "irc.tilde.chat" }]
-        nicks       = ["camosur"]
-        realname    = "camosur"
-        botlist     = true
-        owner_masks = ["*!*k@example"]
-      }
-    }
-  }
-
-  expect_failures = [var.networks]
-}
-
-run "map_off_creates_no_map_resources" {
-  command = plan
-
-  assert {
-    condition = (
-      length(aws_s3_bucket.map) == 0 &&
-      length(aws_cloudfront_origin_access_control.map) == 0 &&
-      !contains(keys(jsondecode(aws_s3_object.brain_config.content)), "map") &&
-      !contains([for s in jsondecode(aws_iam_role_policy.instance.policy).Statement : s.Sid], "PublishMap")
-    )
-    error_message = "When var.map.enabled is false, no map bucket, OAC, brain_config.map, or PublishMap IAM statement exists."
-  }
-}
-
-run "map_on_wires_bucket_oac_behavior_and_scoped_iam" {
-  command = plan
-
-  variables {
-    map = {
-      enabled = true
-      style   = "plain"
-    }
-  }
-
-  override_resource {
-    target          = aws_s3_bucket.map[0]
-    override_during = plan
-    values = {
-      id                          = "camosur-map-123456789012"
-      arn                         = "arn:aws:s3:::camosur-map-123456789012"
-      bucket_regional_domain_name = "camosur-map-123456789012.s3.us-west-2.amazonaws.com"
-    }
-  }
-
-  override_resource {
-    target          = aws_cloudfront_origin_access_control.map[0]
-    override_during = plan
-    values = {
-      id = "E1MAPOAC12345"
-    }
-  }
 
   # A mock leaves the data source's id null, so only the looked-up names are
   # testable.
@@ -1227,39 +880,29 @@ run "map_on_wires_bucket_oac_behavior_and_scoped_iam" {
 
   assert {
     condition = (
-      length(aws_s3_bucket.map) == 1 &&
-      aws_s3_bucket.map[0].bucket == "camosur-map-123456789012" &&
-      length(aws_cloudfront_origin_access_control.map) == 1 &&
-      anytrue([for o in aws_cloudfront_distribution.this.origin : o.origin_id == "map-s3" && o.origin_access_control_id == "E1MAPOAC12345"]) &&
+      anytrue([for o in aws_cloudfront_distribution.this.origin : o.origin_id == "map-s3" && o.origin_access_control_id == "E1MAPOAC12345" && o.domain_name == "camosur-data-123456789012.s3.us-west-2.amazonaws.com"]) &&
       anytrue([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern == "/map/*" && b.target_origin_id == "map-s3"]) &&
-      jsondecode(aws_s3_object.brain_config.content).map == {
-        url    = "https://example.com/map"
-        style  = "plain"
-        bucket = "camosur-map-123456789012"
-        prefix = "map"
-      } &&
-      one([for s in jsondecode(aws_iam_role_policy.instance.policy).Statement : s if s.Sid == "PublishMap"]) == {
-        Sid      = "PublishMap"
-        Effect   = "Allow"
-        Action   = "s3:PutObject"
-        Resource = "arn:aws:s3:::camosur-map-123456789012/map/*"
-      }
+      length([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b if b.target_origin_id == "map-s3"]) == 1
     )
-    error_message = "When var.map.enabled is true, bucket, OAC, /map/* behavior, brain.json map block, and map/* PutObject IAM are wired."
-  }
-}
-
-run "map_generated_requires_image_model" {
-  command = plan
-
-  variables {
-    map = {
-      enabled = true
-      style   = "generated"
-    }
+    error_message = "/map/*, and no other path, reaches the data bucket through the map OAC."
   }
 
-  expect_failures = [var.map]
+  assert {
+    condition = [for s in jsondecode(aws_s3_bucket_policy.data.policy).Statement : s if s.Effect == "Allow"] == [{
+      Sid       = "AllowCloudFrontReadMaps"
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+      Action    = "s3:GetObject"
+      Resource  = "arn:aws:s3:::camosur-data-123456789012/map/*"
+      Condition = { StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::123456789012:distribution/EXAMPLE" } }
+    }]
+    error_message = "The only grant on the data bucket's policy lets this distribution read map/, so the replica is never reachable."
+  }
+
+  assert {
+    condition     = strcontains(local.litestream_config, "url: s3://camosur-data-123456789012/camosur.db\n") && !startswith("camosur.db", "map/")
+    error_message = "The replica path is unchanged and outside map/."
+  }
 }
 
 run "proxy_lambda_failures_alarm" {
@@ -1310,5 +953,29 @@ run "built_arns_follow_the_partition" {
       ]) : startswith(arn, "arn:aws-cn:")
     ])
     error_message = "Every ARN the module builds carries the partition of the caller."
+  }
+}
+
+run "a_rejected_release_alarms" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.release_rejected.namespace == "camosur" &&
+      aws_cloudwatch_metric_alarm.release_rejected.threshold == 1 &&
+      aws_cloudwatch_metric_alarm.release_rejected.treat_missing_data == "notBreaching" &&
+      aws_cloudwatch_metric_alarm.release_rejected.alarm_actions == toset([var.alarm_topic_arn])
+    )
+    error_message = "One rejected release reaches the alarm topic."
+  }
+
+  assert {
+    condition     = strcontains(file("${path.module}/files/relay-sync.sh"), "--metric-name ${aws_cloudwatch_metric_alarm.release_rejected.metric_name} ")
+    error_message = "relay-sync.sh publishes the metric the alarm reads."
+  }
+
+  assert {
+    condition     = strcontains(base64decode(aws_launch_template.this["x86_64"].user_data), "readonly METRIC_NAMESPACE=\"camosur\"\n")
+    error_message = "The boot run knows the namespace the instance may publish to."
   }
 }

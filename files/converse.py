@@ -3,7 +3,6 @@
 Ships alone as the function zip, so it imports nothing from this repo.
 """
 
-import base64
 import logging
 import time
 
@@ -34,33 +33,16 @@ LOG = logging.getLogger(__name__)
 ALLOWED_KEYS = frozenset(
     {"modelId", "messages", "system", "inferenceConfig", "toolConfig"}
 )
-INVOKE_ALLOWED_KEYS = frozenset({"action", "modelId", "body", "contentType", "accept"})
 MAX_OUTPUT_TOKENS = 8192
-MAX_INVOKE_BODY_BYTES = 65536
 
 
 def _validation_error(message: str) -> dict:
     return {"error": {"Code": "ValidationException", "Message": message}}
 
 
-def _validate_invoke(event: dict) -> dict | None:
-    unknown = sorted(set(event) - INVOKE_ALLOWED_KEYS)
-    if unknown:
-        return _validation_error(f"unsupported request key: {unknown[0]}")
-    model_id = event.get("modelId")
-    if not isinstance(model_id, str) or not model_id:
-        return _validation_error("modelId must be a non-empty string")
-    body = event.get("body")
-    if not isinstance(body, str) or len(body.encode("utf-8")) > MAX_INVOKE_BODY_BYTES:
-        return _validation_error("body must be a string within size limit")
-    return None
-
-
 def _validate_event(event) -> dict | None:
     if not isinstance(event, dict):
         return _validation_error("event must be a JSON object")
-    if event.get("action") == "invoke_model":
-        return _validate_invoke(event)
     unknown = sorted(set(event) - ALLOWED_KEYS)
     if unknown:
         return _validation_error(f"unsupported request key: {unknown[0]}")
@@ -81,17 +63,6 @@ def _validate_event(event) -> dict | None:
     return None
 
 
-def _call(event: dict) -> dict:
-    if event.get("action") != "invoke_model":
-        return CLIENT.converse(**event)
-    req = {k: v for k, v in event.items() if k != "action"}
-    resp = CLIENT.invoke_model(**req)
-    return {
-        "body": base64.b64encode(resp["body"].read()).decode("ascii"),
-        "contentType": resp.get("contentType", "application/json"),
-    }
-
-
 def _unbilled(error: Exception) -> bool:
     if isinstance(error, ClientError):
         return error.response["Error"]["Code"] in UNBILLED_CODES
@@ -101,12 +72,12 @@ def _unbilled(error: Exception) -> bool:
 def _call_with_retries(event: dict) -> dict:
     for backoff in RETRY_BACKOFF_SECONDS:
         try:
-            return _call(event)
+            return CLIENT.converse(**event)
         except (BotoCoreError, ClientError) as error:
             if not _unbilled(error):
                 raise
         time.sleep(backoff)
-    return _call(event)
+    return CLIENT.converse(**event)
 
 
 def handler(event, context):

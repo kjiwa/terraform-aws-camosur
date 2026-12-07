@@ -1,9 +1,9 @@
 # Restores the Litestream replica, judges the day's candidate slips and writes
 # the run under review/ in the data bucket, where the brain imports it. Not in
-# a VPC: pip, Litestream's S3 calls and Bedrock all need egress. Nothing
+# a VPC: pip, Litestream's S3 calls and the proxy all need egress. Nothing
 # writes to the live database: the replica is read, never the instance.
 data "archive_file" "review" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   type        = "zip"
   output_path = "${path.module}/review.zip"
@@ -13,14 +13,9 @@ data "archive_file" "review" {
     filename = "review.py"
   }
 
-  # Without a review route camosur reviews with no judge, which needs no config.
-  dynamic "source" {
-    for_each = local.review_model_id != null ? [local.review_config] : []
-
-    content {
-      content  = source.value
-      filename = "camosur.toml"
-    }
+  source {
+    content  = local.camosur_config
+    filename = "camosur.json"
   }
 }
 
@@ -28,7 +23,7 @@ data "archive_file" "review" {
 # covers the install, the restore and max_calls judge calls at the route's
 # requests_per_minute with a back-off.
 resource "aws_lambda_function" "review" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   function_name    = "${local.name}-review"
   role             = aws_iam_role.review[0].arn
@@ -56,14 +51,14 @@ resource "aws_lambda_function" "review" {
 
 # A retry would judge and bill the same window twice and write a second run.
 resource "aws_lambda_function_event_invoke_config" "review" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   function_name          = aws_lambda_function.review[0].function_name
   maximum_retry_attempts = 0
 }
 
 resource "aws_cloudwatch_log_group" "review" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name              = "/aws/lambda/${local.name}-review"
   retention_in_days = 14
@@ -74,7 +69,7 @@ resource "aws_cloudwatch_log_group" "review" {
 }
 
 resource "aws_iam_role" "review" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name = "${local.name}-review"
 
@@ -93,7 +88,7 @@ resource "aws_iam_role" "review" {
 }
 
 resource "aws_iam_role_policy" "review" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name = "${local.name}-review"
   role = aws_iam_role.review[0].id
@@ -134,40 +129,19 @@ resource "aws_iam_role_policy" "review" {
           Resource = "${aws_s3_bucket.data.arn}/review/*"
         },
       ],
-      [
-        for statement in [
-          {
-            Sid      = "BedrockInvokeProfile"
-            Effect   = "Allow"
-            Action   = "bedrock:InvokeModel"
-            Resource = [for id, arn in local.bedrock_profile_arns : arn if id == local.review_model_id]
-          },
-          # The condition limits the region wildcard to calls through the profile.
-          {
-            Sid      = "BedrockInvokeProfiledModel"
-            Effect   = "Allow"
-            Action   = "bedrock:InvokeModel"
-            Resource = [for id, arn in local.bedrock_profiled_model_arns : arn if id == local.review_model_id]
-            Condition = {
-              StringEquals = { "bedrock:InferenceProfileArn" = [for id, arn in local.bedrock_profile_arns : arn if id == local.review_model_id] }
-            }
-          },
-        ] : statement if contains(keys(local.bedrock_profile_arns), coalesce(local.review_model_id, "none"))
-      ],
-      [
-        for statement in [{
-          Sid      = "BedrockInvokeModel"
-          Effect   = "Allow"
-          Action   = "bedrock:InvokeModel"
-          Resource = [for id, arn in local.bedrock_direct_model_arns : arn if id == local.review_model_id]
-        }] : statement if contains(keys(local.bedrock_direct_model_arns), coalesce(local.review_model_id, "none"))
-      ],
+      # The judge calls the model through the proxy, as the brain does.
+      can(var.config.routes.review) ? [{
+        Sid      = "InvokeConverse"
+        Effect   = "Allow"
+        Action   = "lambda:InvokeFunction"
+        Resource = aws_lambda_function.this.arn
+      }] : [],
     )
   })
 }
 
 resource "aws_iam_role" "review_scheduler" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name = "${local.name}-review-scheduler"
 
@@ -186,7 +160,7 @@ resource "aws_iam_role" "review_scheduler" {
 }
 
 resource "aws_iam_role_policy" "review_scheduler" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name = "${local.name}-review-scheduler"
   role = aws_iam_role.review_scheduler[0].id
@@ -203,11 +177,11 @@ resource "aws_iam_role_policy" "review_scheduler" {
 }
 
 resource "aws_scheduler_schedule" "review" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name                         = "${local.name}-review"
-  schedule_expression          = var.review.schedule
-  schedule_expression_timezone = var.timezone
+  schedule_expression          = var.review_schedule
+  schedule_expression_timezone = local.timezone
 
   flexible_time_window {
     mode = "OFF"
@@ -226,7 +200,7 @@ resource "aws_scheduler_schedule" "review" {
 # The report page: a function URL behind CloudFront OAC that serves one run's
 # report.html to a link signed with the status key and scoped to that run.
 data "archive_file" "review_page" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   type        = "zip"
   output_path = "${path.module}/review_page.zip"
@@ -243,7 +217,7 @@ data "archive_file" "review_page" {
 }
 
 resource "aws_lambda_function" "review_page" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   function_name    = "${local.name}-review-page"
   role             = aws_iam_role.review_page[0].arn
@@ -270,14 +244,14 @@ resource "aws_lambda_function" "review_page" {
 }
 
 resource "aws_lambda_function_url" "review_page" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   function_name      = aws_lambda_function.review_page[0].function_name
   authorization_type = "AWS_IAM"
 }
 
 resource "aws_cloudwatch_log_group" "review_page" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name              = "/aws/lambda/${local.name}-review-page"
   retention_in_days = 14
@@ -288,7 +262,7 @@ resource "aws_cloudwatch_log_group" "review_page" {
 }
 
 resource "aws_iam_role" "review_page" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name = "${local.name}-review-page"
 
@@ -307,7 +281,7 @@ resource "aws_iam_role" "review_page" {
 }
 
 resource "aws_iam_role_policy" "review_page" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name = "${local.name}-review-page"
   role = aws_iam_role.review_page[0].id
@@ -356,7 +330,7 @@ resource "aws_iam_role_policy" "review_page" {
 # shared policy's strict-origin-when-cross-origin would send the full URL
 # same-origin, and its override wins over the page's own header.
 resource "aws_cloudfront_response_headers_policy" "review_page" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name    = "${local.name}-review-page"
   comment = "HSTS, nosniff and no-referrer for the review page on ${var.domain_name}."
@@ -386,7 +360,7 @@ resource "aws_cloudfront_response_headers_policy" "review_page" {
 }
 
 resource "aws_cloudfront_origin_access_control" "review_page" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name                              = "${local.name}-review-page"
   description                       = "OAC for the review page Lambda Function URL"
@@ -400,7 +374,7 @@ resource "aws_cloudfront_origin_access_control" "review_page" {
 # CloudFront refuses x-amz-content-sha256 here and reads it from the viewer
 # request itself when it signs a POST.
 resource "aws_cloudfront_origin_request_policy" "review_page" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   name    = "${local.name}-review-page"
   comment = "Forward the query string t to the review page Lambda"
@@ -422,7 +396,7 @@ resource "aws_cloudfront_origin_request_policy" "review_page" {
 }
 
 resource "aws_lambda_permission" "review_page" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   statement_id           = "AllowCloudFrontServicePrincipal"
   action                 = "lambda:InvokeFunctionUrl"
@@ -436,7 +410,7 @@ resource "aws_lambda_permission" "review_page" {
 # alongside InvokeFunctionUrl; without it CloudFront's OAC-signed request gets
 # a 403 before the function runs, with no invocation and no log entry.
 resource "aws_lambda_permission" "review_page_invoke_function" {
-  count = var.review == null ? 0 : 1
+  count = var.review_schedule == null ? 0 : 1
 
   statement_id  = "AllowCloudFrontServicePrincipalInvokeFunction"
   action        = "lambda:InvokeFunction"

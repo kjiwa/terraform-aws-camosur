@@ -44,18 +44,13 @@ resource "aws_iam_role_policy" "instance" {
       },
       # One statement over the bucket and its objects: GetBucketLocation and
       # ListBucket apply to the first, the rest to the second. The objects
-      # include review/, which the brain reads; the review job writes it.
+      # include what the brain publishes and reads under status/, map/ and
+      # review/.
       {
         Sid      = "ReplicateDatabase"
         Effect   = "Allow"
         Action   = ["s3:GetBucketLocation", "s3:ListBucket", "s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = [aws_s3_bucket.data.arn, "${aws_s3_bucket.data.arn}/*"]
-      },
-      {
-        Sid      = "PublishStatus"
-        Effect   = "Allow"
-        Action   = "s3:PutObject"
-        Resource = "${aws_s3_bucket.this.arn}/${local.status_object}"
       },
       {
         Sid      = "ReadRelayBucket"
@@ -104,12 +99,6 @@ resource "aws_iam_role_policy" "instance" {
           "arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:network-interface/*",
         ]
       }] : [],
-      [for b in aws_s3_bucket.map : {
-        Sid      = "PublishMap"
-        Effect   = "Allow"
-        Action   = "s3:PutObject"
-        Resource = "${b.arn}/map/*"
-      }],
     )
   })
 }

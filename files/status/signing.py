@@ -3,6 +3,8 @@
 The HMAC message is "<scope>\\n<expiry>" for a scoped token and "<expiry>"
 alone for the unscoped status token, so a status token never opens a scope.
 The key is the SSM SecureString shared by the status page and the review page.
+Mirrors camosur's brain.links: neither Lambda installs camosur, and
+files/tests/test_camosur_contract.py holds the two together.
 """
 
 import hmac

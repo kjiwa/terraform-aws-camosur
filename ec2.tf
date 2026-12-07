@@ -18,7 +18,7 @@ data "aws_ssm_parameter" "al2023" {
 }
 
 # The instance claims the address at boot; the PTR needs the forward A record
-# first. Toggling reverse_dns or ident changes user_data and relay.json, so it
+# first. Toggling reverse_dns or ident changes user_data and camosur.json, so it
 # costs one instance refresh and one reconnect.
 resource "aws_eip" "this" {
   count = var.reverse_dns ? 1 : 0
@@ -70,6 +70,7 @@ resource "aws_launch_template" "this" {
   user_data = base64encode(join("", [templatefile("${path.module}/files/user_data.sh.tftpl", {
     region              = data.aws_region.current.region
     bucket              = aws_s3_bucket.this.id
+    namespace           = local.name
     asg_name            = "${local.name}-relay"
     lifecycle_hook_name = local.lifecycle_hook_name
     relay_env           = base64encode(local.relay_env)

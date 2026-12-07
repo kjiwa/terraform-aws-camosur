@@ -17,16 +17,18 @@ FLOCK = shutil.which("flock", path=PATH)
 needs_flock = pytest.mark.skipif(FLOCK is None, reason="flock is not installed")
 KEYS = [
     "relay/requirements.txt",
-    "config/relay.json",
-    "config/brain.json",
+    "config/camosur.json",
     "config/persona.toml",
 ]
 
 AWS = """#!/bin/sh
 printf 'aws timeout=%s %s\\n' "${STUB_TIMEOUT:-none}" "$*" >>"$STUB_LOG"
+if [ "$1" = cloudwatch ]; then
+  exit "${STUB_METRIC_STATUS:-0}"
+fi
 if [ "$1" = s3api ]; then
   [ "$6" != "${STUB_FAIL_KEY:-}" ] || exit 255
-  printf '"etag-%s"\\n' "$6"
+  printf '"etag-%s%s"\\n' "$6" "${STUB_ETAG:-}"
   exit 0
 fi
 for _aws_dest in "$@"; do :; done
@@ -35,7 +37,16 @@ printf 'x\\n' >"$_aws_dest"
 
 PYTHON = """#!/bin/sh
 mkdir -p "$3/bin"
-cp "$STUB_BIN/pip" "$3/bin/pip"
+cp "$STUB_BIN/pip" "$STUB_BIN/camosur" "$3/bin/"
+"""
+
+CAMOSUR = """#!/bin/sh
+printf 'camosur %s\\n' "$*" >>"$STUB_LOG"
+printf 'owner_masks: stub!*@example.com\\n'
+if [ -n "${STUB_CHECK_FAILS:-}" ]; then
+  printf 'error: camosur.json: unknown key\\n' >&2
+  exit 1
+fi
 """
 
 PIP = """#!/bin/sh
@@ -71,6 +82,7 @@ STUBS = {
     "aws": AWS,
     "python3.13": PYTHON,
     "pip": PIP,
+    "camosur": CAMOSUR,
     "timeout": TIMEOUT,
     "systemctl": SYSTEMCTL,
     "sha256sum": SHA256SUM,
@@ -104,6 +116,7 @@ class Host:
             "env": {
                 "PATH": f"{self.bin}:{PATH}",
                 "RELAY_BUCKET": "bucket",
+                "METRIC_NAMESPACE": "camosur",
                 "RELAY_ROOT": str(self.root),
                 "RELAY_LOCK_FILE": str(self.lock),
                 "STUB_BIN": str(self.bin),
@@ -201,5 +214,82 @@ def test_the_lock_is_released_when_a_run_ends(host, env):
 def test_every_network_command_has_a_timeout(host):
     assert host.sync().returncode == 0
     calls = [line for line in host.log() if line.startswith(("aws ", "pip "))]
-    assert len(calls) == 9
+    assert len(calls) == 7
     assert [line for line in calls if " timeout=none " in line] == []
+
+
+def test_a_release_is_checked_before_it_is_activated_and_prints_nothing(host):
+    result = host.sync()
+    assert result.returncode == 0, result.stderr
+    release = (host.root / "state").read_text().strip()
+    config = host.root / "releases" / release / "camosur.json"
+    assert [line for line in host.log() if line.startswith("camosur ")] == [
+        f"camosur check --config {config}"
+    ]
+    assert "owner_masks" not in result.stdout + result.stderr
+
+
+def test_a_failed_check_keeps_the_running_release(host):
+    assert host.sync().returncode == 0
+    running = (host.root / "state").read_text()
+    current = os.readlink(host.root / "current")
+    result = host.sync(STUB_CHECK_FAILS="1", STUB_ETAG="2")
+    assert result.returncode != 0
+    assert "unknown key" in result.stderr
+    assert (host.root / "state").read_text() == running
+    assert os.readlink(host.root / "current") == current
+    assert len([line for line in host.log() if line.startswith("systemctl")]) == 1
+
+
+def published(host):
+    return [line for line in host.log() if " cloudwatch put-metric-data " in line]
+
+
+def installs(host):
+    return [line for line in host.log() if line.startswith("pip ")]
+
+
+def test_a_rejected_release_is_not_built_again_and_still_fails(host):
+    assert host.sync(STUB_CHECK_FAILS="1").returncode != 0
+    again = host.sync(STUB_CHECK_FAILS="1")
+    assert again.returncode != 0
+    assert "rejects release" in again.stderr
+    assert len(installs(host)) == 1
+    assert list((host.root / "releases").iterdir()) == []
+
+
+def test_changed_inputs_are_built_after_a_rejection(host):
+    assert host.sync(STUB_CHECK_FAILS="1").returncode != 0
+    result = host.sync(STUB_ETAG="2")
+    assert result.returncode == 0, result.stderr
+    assert len(installs(host)) == 2
+
+
+def test_every_run_that_meets_a_rejected_release_publishes_the_metric(host):
+    host.sync(STUB_CHECK_FAILS="1")
+    host.sync(STUB_CHECK_FAILS="1")
+    assert len(published(host)) == 2
+    assert all(
+        line.endswith("--namespace camosur --metric-name ReleaseRejected --value 1")
+        and " timeout=none " not in line
+        for line in published(host)
+    )
+
+
+def test_a_good_release_publishes_nothing(host):
+    assert host.sync().returncode == 0
+    assert published(host) == []
+
+
+def test_a_failed_metric_publish_still_fails_and_is_remembered(host):
+    result = host.sync(STUB_CHECK_FAILS="1", STUB_METRIC_STATUS="255")
+    assert result.returncode != 0
+    assert "cannot publish" in result.stderr
+    assert host.sync().returncode != 0
+    assert len(installs(host)) == 1
+
+
+def test_a_failed_install_is_tried_again(host):
+    assert host.sync(STUB_PIP_STATUS="1").returncode != 0
+    result = host.sync()
+    assert result.returncode == 0, result.stderr

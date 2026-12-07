@@ -1,4 +1,4 @@
-# Illustrative lock file for camosur[bedrock]==0.6.1 and litestream-bin.
+# Illustrative lock file for camosur[bedrock]==0.13.0 and litestream-bin.
 # Regenerate with: uv pip compile --universal --generate-hashes --python-version 3.13 -o requirements.txt -
 annotated-types==0.8.0 \
     --hash=sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7 \
@@ -21,9 +21,9 @@ botocore==1.44.19 \
     # via
     #   boto3
     #   s3transfer
-camosur==0.6.1 \
-    --hash=sha256:667fdcbd252172571a3f2d1d2bca571bd269eb106e3d0fa9daa1f71dc21be7a6 \
-    --hash=sha256:84d1ec490768f88b4bd975123074fab2aac2a1adbd7e41b1dbbcde42266dbb0b
+camosur==0.13.0 \
+    --hash=sha256:e6df1360cd5aa1c272fb7e31fec9c0b6226ac3f1b813ad18fb6ac91ad83db78c \
+    --hash=sha256:ea93fca7f9295f2e930eabffd494d2a2806a4be1fedf61fba40cb6e9bffdb1fd
 genai-prices==0.3.0 \
     --hash=sha256:3ddd90d9bbccc0afd190eccc95056a872005d3b3544ecd2f4f278ee0859867f6 \
     --hash=sha256:f0a70d1116f6ec0df62986daa6f0323ba72e0f7cd6fb6877d9f08855df39475e

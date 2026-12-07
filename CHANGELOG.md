@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.9.0] - 2026-12-07
+
+Needs camosur 0.13.0 or later in `requirements`.
+
+- **Breaking:** one `config` variable replaces `owner_handle`, `nicks`, `realname`, `owner_masks`, `default_chattiness`, `networks`, `ignore_prefixes`, `link_titles`, `calendars`, `timezone`, `disclosure`, `disclosure_note`, `reflection`, `routes`, `budget`, `catchup`, `slap`, `map` and `review`. It takes camosur's own keys and is uploaded as `config/camosur.json`, replacing `relay.json` and `brain.json`. Defaults, disclosure and validation are camosur's.
+- **Breaking:** `review = { schedule = ... }` is `review_schedule`; the other review settings are `config.review`.
+- **Breaking:** the map bucket and the `map_bucket_name` output are removed. Status, map and review files are all in the data bucket, and `/map/*` is always served from its `map/` prefix, which is all CloudFront may read.
+- `relay-sync` runs `camosur check` on a new release and keeps the running one when it fails. A rejected release is not rebuilt until its inputs change, and raises the new `<name>-release-rejected` alarm.
+- The review job reads the same `camosur.json` and judges through the Converse proxy; its role loses its direct Bedrock grants. `camosur review` writes under `review/` as before.
+- The Converse proxy no longer takes `invoke_model` requests.
+
+### Upgrading from 0.8
+
+1. Compile `requirements` with `camosur[bedrock]==0.13.0`.
+2. Move the removed variables into `config`:
+   - `owner_handle` is `config.owner.handle`. Keep its value.
+   - Top-level `nicks`, `realname` and `owner_masks` move into each `config.networks.<name>`.
+   - A route is `"<model id>"` or `{ model, input_usd_per_mtok, output_usd_per_mtok, max_context_tokens }`. Drop `speaks` and `max_output_tokens`; `model_id` is `model`.
+   - Drop `reflection.enabled` and `map`. The other variables keep their names under `config`, and values equal to camosur's defaults can be left out.
+3. Before the first start, check what camosur 0.13.0 seeds. A config file now writes an always-on schedule when the database holds none (before, no schedule meant no windows). If `/msg <nick> schedule` lists no weekly windows and that is intended, store a schedule first. Leave `channels` out to keep the joined channels as they are.
+4. Check the new config before applying it, with `persona.toml` beside it:
+
+   ```sh
+   terraform plan -out=tfplan
+   terraform show -json tfplan | jq -r '.resource_changes[] | select(.type == "aws_s3_object" and .name == "config") | .change.after.content' > camosur.json
+   camosur check --config camosur.json > /dev/null
+   ```
+
+5. If `map.enabled` was true, copy the published maps just before applying. The apply destroys the map bucket with everything in it; the new brain republishes open campaigns, but a closed campaign's page exists only there.
+
+   ```sh
+   aws s3 sync s3://<name>-map-<account-id>/map/ s3://<name>-data-<account-id>/map/
+   ```
+
+6. Plan and apply. Expected destroys and replacements: the map bucket with its policy, public access block and encryption settings; `config/brain.json`; and `config/relay.json`, replaced by `config/camosur.json`. The instance is refreshed once. The status page shows its sections as unavailable until the new brain publishes them.
+
 ## [0.8.1] - 2026-12-07
 
 - Fix: 0.8.0 failed to apply, because CloudFront refuses `x-amz-content-sha256` in an origin request policy. The policy forwards no viewer header again; CloudFront reads the header from the POST itself when it signs.
