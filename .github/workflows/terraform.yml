@@ -2,20 +2,6 @@ name: terraform
 
 on:
   pull_request:
-    paths:
-      - '*.tf'
-      - 'files/**'
-      - 'tests/**'
-      - 'examples/**'
-      - '.tflint.hcl'
-      - 'scripts/**'
-      - 'README.md'
-      - 'CHANGELOG.md'
-      - 'CONTRIBUTING.md'
-      - '.terraform-docs.yml'
-      - '.pre-commit-config.yaml'
-      - '.terraform-version'
-      - '.github/workflows/**'
   push:
     branches: [main, master]
     paths:

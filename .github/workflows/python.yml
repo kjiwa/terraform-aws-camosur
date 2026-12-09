@@ -4,18 +4,6 @@ name: python
 
 on:
   pull_request:
-    paths:
-      - 'files/**'
-      - 'lambda.tf'
-      - 'locals.tf'
-      - 'status.tf'
-      - 'scripts/check-lock-hashes.awk'
-      - 'scripts/check-lock-hashes.sh'
-      - 'requirements-dev.txt'
-      - 'examples/minimal/requirements.txt'
-      - 'examples/minimal/persona.example.toml'
-      - 'pyproject.toml'
-      - '.github/workflows/python.yml'
   push:
     branches: [main, master]
     paths:
