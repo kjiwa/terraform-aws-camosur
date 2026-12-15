@@ -226,7 +226,7 @@ run "reverse_dns_off_has_no_ipv4_path" {
   }
 
   assert {
-    condition     = strcontains(base64decode(aws_launch_template.this["x86_64"].user_data), "readonly EIP_ALLOC=\"\"\n")
+    condition     = strcontains(local.user_data, "readonly EIP_ALLOC=\"\"\n")
     error_message = "With reverse_dns off the boot script gets an empty allocation id."
   }
 
@@ -278,7 +278,7 @@ run "reverse_dns_on_builds_the_ipv4_path" {
   }
 
   assert {
-    condition     = strcontains(base64decode(aws_launch_template.this["x86_64"].user_data), "readonly EIP_ALLOC=\"eipalloc-0123456789abcdef0\"\n")
+    condition     = strcontains(local.user_data, "readonly EIP_ALLOC=\"eipalloc-0123456789abcdef0\"\n")
     error_message = "With reverse_dns on the boot script gets the allocation id."
   }
 
@@ -321,7 +321,7 @@ run "ident_off_opens_nothing" {
   }
 
   assert {
-    condition     = !strcontains(base64decode(regex("readonly RELAY_UNIT=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]), "CAP_NET_BIND_SERVICE")
+    condition     = !strcontains(base64decode(regex("readonly RELAY_UNIT=\"([^\"]+)\"", local.user_data)[0]), "CAP_NET_BIND_SERVICE")
     error_message = "With ident off the unit holds no capability."
   }
 }
@@ -366,17 +366,17 @@ run "ident_on_allowlists_each_server_address" {
   }
 
   assert {
-    condition     = strcontains(base64decode(regex("readonly RELAY_UNIT=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]), "AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\n")
+    condition     = strcontains(base64decode(regex("readonly RELAY_UNIT=\"([^\"]+)\"", local.user_data)[0]), "AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\n")
     error_message = "With ident on the unit may bind tcp/113."
   }
 
   assert {
-    condition     = strcontains(base64decode(aws_launch_template.this["x86_64"].user_data), "chown root:relay /etc/relay/env\n  chmod 0640 /etc/relay/env\n")
+    condition     = strcontains(local.user_data, "chown root:relay /etc/relay/env\n  chmod 0640 /etc/relay/env\n")
     error_message = "/etc/relay/env must be restricted to root:relay 0640."
   }
 
   assert {
-    condition     = strcontains(base64decode(regex("readonly RELAY_UNIT=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]), "PrivateDevices=true\nProtectKernelTunables=true\nProtectKernelModules=true\nProtectKernelLogs=true\nProtectControlGroups=true\nLockPersonality=true\n")
+    condition     = strcontains(base64decode(regex("readonly RELAY_UNIT=\"([^\"]+)\"", local.user_data)[0]), "PrivateDevices=true\nProtectKernelTunables=true\nProtectKernelModules=true\nProtectKernelLogs=true\nProtectControlGroups=true\nLockPersonality=true\n")
     error_message = "Systemd unit must include kernel/device hardening directives."
   }
 }
@@ -578,25 +578,123 @@ run "boot_installs_every_unit_and_waits_for_all_three" {
 
   assert {
     condition = alltrue([
-      for name in ["RELAY_UNIT", "BRAIN_UNIT", "RESTORE_UNIT", "LITESTREAM_UNIT", "LITESTREAM_CONFIG"] :
-      length(regexall("readonly ${name}=\"[A-Za-z0-9+/=]+\"\n", base64decode(aws_launch_template.this["x86_64"].user_data))) == 1
+      for name in ["RELAY_UNIT", "BRAIN_UNIT", "RESTORE_UNIT", "LITESTREAM_UNIT", "LITESTREAM_CONFIG", "SECRETS_SCRIPT", "JOURNAL_SCRIPT", "JOURNAL_UNIT", "JOURNAL_TIMER"] :
+      length(regexall("readonly ${name}=\"[A-Za-z0-9+/=]+\"\n", local.user_data)) == 1
     ])
-    error_message = "The boot script receives the five rendered files."
+    error_message = "The boot script receives the rendered files and the two scripts."
   }
 
   assert {
-    condition     = strcontains(base64decode(aws_launch_template.this["x86_64"].user_data), "systemctl enable --now litestream.service relay.service brain.service relay-sync.timer")
+    condition     = strcontains(local.user_data, "systemctl enable --now litestream.service relay.service brain.service relay-sync.timer")
     error_message = "Boot enables the three services together; the restore runs first by its ordering."
   }
 
   assert {
-    condition     = base64decode(regex("readonly RELAY_ENV=\"([^\"]+)\"", base64decode(aws_launch_template.this["x86_64"].user_data))[0]) == "AWS_DEFAULT_REGION=us-west-2\nAWS_USE_DUALSTACK_ENDPOINT=true\nRELAY_BUCKET=camosur-relay-123456789012\nMETRIC_NAMESPACE=camosur\n"
-    error_message = "/etc/relay/env names the region, the dual-stack endpoints, the relay bucket and the metric namespace."
+    condition     = base64decode(regex("readonly RELAY_ENV=\"([^\"]+)\"", local.user_data)[0]) == "AWS_DEFAULT_REGION=us-west-2\nAWS_USE_DUALSTACK_ENDPOINT=true\nRELAY_BUCKET=camosur-relay-123456789012\nMETRIC_NAMESPACE=camosur\nRELAY_LOG_GROUP=${aws_cloudwatch_log_group.relay.name}\n"
+    error_message = "/etc/relay/env names the region, the dual-stack endpoints, the relay bucket, the metric namespace and the log group, and no SASL parameter without a SASL network."
   }
 
   assert {
-    condition     = alltrue([for template in aws_launch_template.this : length(base64decode(template.user_data)) <= 16384])
+    condition     = alltrue([for template in aws_launch_template.this : length(template.user_data) * 3 / 4 <= 16384])
     error_message = "User data stays within the EC2 limit of 16384 bytes."
+  }
+
+  assert {
+    condition     = alltrue([for template in aws_launch_template.this : template.user_data == base64gzip(local.user_data)])
+    error_message = "User data is gzipped, which cloud-init unpacks."
+  }
+}
+
+run "journals_are_shipped_from_boot_on" {
+  command = plan
+
+  assert {
+    condition     = strcontains(local.user_data, "  write_files\n  trap ship_failed_boot EXIT\n  systemctl enable --now journal-ship.timer\n  install_python\n")
+    error_message = "The shipper is installed and enabled before the first step that can fail, and a failed boot ships once more."
+  }
+
+  assert {
+    condition     = strcontains(file("${path.module}/files/journal-ship.sh"), "--log-group-name \"$RELAY_LOG_GROUP\"") && strcontains(file("${path.module}/files/journal-ship.service"), "EnvironmentFile=/etc/relay/env\n")
+    error_message = "journal-ship writes to the group /etc/relay/env names."
+  }
+
+  assert {
+    condition     = strcontains(aws_cloudwatch_metric_alarm.release_rejected.alarm_description, "the relay-sync stream in ${aws_cloudwatch_log_group.relay.name}")
+    error_message = "The rejected-release alarm points at the shipped stream."
+  }
+}
+
+run "no_sasl_network_reads_no_password" {
+  command = plan
+
+  assert {
+    condition     = strcontains(local.relay_unit, "ExecStart=/opt/relay/current/venv/bin/camosur run --only relay ")
+    error_message = "Without SASL the relay starts camosur directly."
+  }
+
+  assert {
+    condition     = !strcontains(aws_iam_role_policy.instance.policy, "ReadSaslPasswords")
+    error_message = "Without SASL the instance may read no password."
+  }
+}
+
+run "a_sasl_network_reads_its_password_from_parameter_store" {
+  command = plan
+  variables {
+    config = {
+      networks = {
+        efnet = {
+          servers       = [{ host = "irc.example.net" }]
+          nicks         = ["relay"]
+          owner_masks   = ["*!*op@example.net"]
+          sasl_username = null
+        }
+        libera-test = {
+          servers        = [{ host = "irc.example.org" }]
+          nicks          = ["relay"]
+          sasl_username  = "relay"
+          owner_accounts = ["ada"]
+        }
+        named = {
+          servers           = [{ host = "irc.example.com" }]
+          nicks             = ["relay"]
+          sasl_username     = "relay"
+          sasl_password_env = "NAMED_PASSWORD" # gitleaks:allow (a variable name)
+          owner_accounts    = ["ada"]
+        }
+        shared = {
+          servers           = [{ host = "irc.example.io" }]
+          nicks             = ["relay"]
+          sasl_username     = "relay"
+          sasl_password_env = "NAMED_PASSWORD" # gitleaks:allow (a variable name)
+          owner_accounts    = ["ada"]
+        }
+      }
+      routes = { banter = "us.amazon.nova-pro-v1:0" }
+    }
+  }
+
+  assert {
+    condition     = strcontains(local.relay_env, "RELAY_SASL_PARAMETERS=\"CAMOSUR_SASL_PASSWORD_LIBERA_TEST=/camosur/sasl/libera-test NAMED_PASSWORD=/camosur/sasl/named NAMED_PASSWORD=/camosur/sasl/shared\"\n")
+    error_message = "Each SASL network pairs the variable camosur reads with its parameter; a network without SASL, or with a null username, has none."
+  }
+
+  assert {
+    condition     = strcontains(local.relay_unit, "ExecStart=/usr/local/bin/relay-secrets /opt/relay/current/venv/bin/camosur run --only relay ") && strcontains(local.brain_unit, "ExecStart=/opt/relay/current/venv/bin/camosur run --only brain ")
+    error_message = "Only the relay runs through relay-secrets."
+  }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(aws_iam_role_policy.instance.policy).Statement : statement
+      if statement.Sid == "ReadSaslPasswords"
+      ]) == {
+      Sid      = "ReadSaslPasswords"
+      Effect   = "Allow"
+      Action   = "ssm:GetParameter"
+      Resource = ["arn:aws:ssm:us-west-2:123456789012:parameter/camosur/sasl/libera-test", "arn:aws:ssm:us-west-2:123456789012:parameter/camosur/sasl/named", "arn:aws:ssm:us-west-2:123456789012:parameter/camosur/sasl/shared"]
+    }
+    error_message = "The instance may read exactly the SASL parameters."
   }
 }
 
@@ -975,7 +1073,7 @@ run "a_rejected_release_alarms" {
   }
 
   assert {
-    condition     = strcontains(base64decode(aws_launch_template.this["x86_64"].user_data), "readonly METRIC_NAMESPACE=\"camosur\"\n")
+    condition     = strcontains(local.user_data, "readonly METRIC_NAMESPACE=\"camosur\"\n")
     error_message = "The boot run knows the namespace the instance may publish to."
   }
 }

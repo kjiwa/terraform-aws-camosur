@@ -62,7 +62,7 @@ resource "aws_cloudwatch_metric_alarm" "spend_hard" {
 # cannot boot until the inputs pass.
 resource "aws_cloudwatch_metric_alarm" "release_rejected" {
   alarm_name          = "${local.name}-release-rejected"
-  alarm_description   = "camosur check rejects the uploaded release; journalctl -u relay-sync says why."
+  alarm_description   = "camosur check rejects the uploaded release; the relay-sync stream in ${aws_cloudwatch_log_group.relay.name} says why."
   namespace           = local.name
   metric_name         = "ReleaseRejected"
   statistic           = "Sum"
