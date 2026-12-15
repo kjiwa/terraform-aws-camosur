@@ -1,7 +1,7 @@
 #!/bin/sh
-# Boot glue: claim the Elastic IP if one is allocated, install Python, fetch
-# the release, start Litestream, the relay and the brain, then complete the
-# launch lifecycle hook. Terraform appends this file to the assignments in
+# Boot glue: install the units, claim the Elastic IP if one is allocated,
+# install Python, fetch the release, start Litestream, the relay and the brain,
+# then complete the launch lifecycle hook. Terraform appends this file to the assignments in
 # user_data.sh.tftpl.
 set -eu
 
@@ -60,7 +60,9 @@ write_files() {
   chown root:relay /etc/relay/env
   chmod 0640 /etc/relay/env
   echo "$SYNC_SCRIPT" | base64 -d >/usr/local/bin/relay-sync
-  chmod 0755 /usr/local/bin/relay-sync
+  echo "$SECRETS_SCRIPT" | base64 -d >/usr/local/bin/relay-secrets
+  echo "$JOURNAL_SCRIPT" | base64 -d >/usr/local/bin/journal-ship
+  chmod 0755 /usr/local/bin/relay-sync /usr/local/bin/relay-secrets /usr/local/bin/journal-ship
   echo "$LITESTREAM_CONFIG" | base64 -d >/etc/litestream.yml
   echo "$RELAY_UNIT" | base64 -d >/etc/systemd/system/relay.service
   echo "$BRAIN_UNIT" | base64 -d >/etc/systemd/system/brain.service
@@ -68,7 +70,15 @@ write_files() {
   echo "$LITESTREAM_UNIT" | base64 -d >/etc/systemd/system/litestream.service
   echo "$SYNC_UNIT" | base64 -d >/etc/systemd/system/relay-sync.service
   echo "$SYNC_TIMER" | base64 -d >/etc/systemd/system/relay-sync.timer
+  echo "$JOURNAL_UNIT" | base64 -d >/etc/systemd/system/journal-ship.service
+  echo "$JOURNAL_TIMER" | base64 -d >/etc/systemd/system/journal-ship.timer
   systemctl daemon-reload
+}
+
+# The launch hook terminates an instance whose boot failed, and its journal
+# with it. restart, not start: a run in flight may have read past the failure.
+ship_failed_boot() {
+  [ "$?" -eq 0 ] || systemctl restart journal-ship.service || true
 }
 
 # is-active with several units succeeds if any is active, so ask for each.
@@ -112,8 +122,10 @@ enable_security_updates() {
 }
 
 main() {
-  install_python
   write_files
+  trap ship_failed_boot EXIT
+  systemctl enable --now journal-ship.timer
+  install_python
   log "Fetching the release..."
   retry env RELAY_BUCKET="$BUCKET" METRIC_NAMESPACE="$METRIC_NAMESPACE" /usr/local/bin/relay-sync
   associate_eip

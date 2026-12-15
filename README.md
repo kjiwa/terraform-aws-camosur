@@ -98,9 +98,11 @@ module "camosur" {
 The [`config`](variables.tf) variable is camosur's own configuration, in the keys and defaults of [camosur.example.toml](https://github.com/kjiwa/camosur/blob/main/runner/camosur.example.toml) written as HCL.
 
 - Terraform checks only what the variable states. `camosur check` validates the rest on the instance before a release is activated.
-- A rejected release leaves the running one in place and raises the `<name>-release-rejected` alarm; `journalctl -u relay-sync` says why. A replacement instance cannot boot on it: its launch is abandoned and retried until the inputs pass, so fix them as soon as the alarm fires.
+- A rejected release leaves the running one in place and raises the `<name>-release-rejected` alarm; the `relay-sync` stream of the `/<name>/relay` log group says why. A replacement instance cannot boot on it: its launch is abandoned and retried until the inputs pass, so fix them as soon as the alarm fires.
 - The spend alarms follow `budget.usd_per_day` and `budget.soft_ratio`, the review schedule `timezone`, and the ident ingress rules each network's `ident` and `servers`.
 - A network's `channels` and an always-on schedule are first-run seeds: each is written to the database only when it holds none.
+- A network with `sasl_username` takes its password from the SecureString parameter `/<name>/sasl/<network>`, which you create and own: `aws ssm put-parameter --name /<name>/sasl/<network> --type SecureString --value <password>`. The password never enters Terraform state, user data or a file: the relay reads it at each start into the variable camosur expects, and does not start without it.
+- `journal-ship.timer` sends the journals of `relay-sync`, `litestream`, `camosur-restore`, `relay`, `brain` and the boot script (`cloud-final`) to `<host>/<unit>` streams of the `/<name>/relay` log group every five minutes, and once more when a boot fails.
 
 ## Review job
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.0] - 2026-12-14
+
+Applying it replaces the instance once: user data changed.
+
+- A network with `sasl_username` reads its password from the SecureString parameter `/<name>/sasl/<network>`. The operator creates the parameter; the module grants the instance `ssm:GetParameter` on exactly those parameters and starts the relay through `relay-secrets`, which exports each password into the variable camosur reads (`sasl_password_env`, else `CAMOSUR_SASL_PASSWORD_<NETWORK>`). Without a SASL network nothing changes.
+- The journals of `relay-sync`, `litestream`, `camosur-restore`, `relay`, `brain` and the boot script reach the relay log group, in `<host>/<unit>` streams, every five minutes and once more when a boot fails. The `<name>-release-rejected` alarm now points there.
+- User data is gzipped, which cloud-init unpacks: with the two new scripts it would pass the 16 KB EC2 allows.
+- Boot installs the units before Python, so a failed package install is shipped too.
+
 ## [0.9.0] - 2026-12-07
 
 Needs camosur 0.13.0 or later in `requirements`.

@@ -87,6 +87,12 @@ resource "aws_iam_role_policy" "instance" {
         Condition = { StringEquals = { "cloudwatch:namespace" = local.name } }
       },
       ],
+      length(local.sasl_parameter_arns) > 0 ? [{
+        Sid      = "ReadSaslPasswords"
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = local.sasl_parameter_arns
+      }] : [],
       # AssociateAddress authorizes against the address, the instance and its
       # network interface.
       var.reverse_dns ? [{

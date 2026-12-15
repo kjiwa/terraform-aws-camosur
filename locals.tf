@@ -80,14 +80,33 @@ locals {
 
   database_path = "/var/lib/camosur/camosur.db"
 
+  # Per SASL network, the variable camosur reads its password from and the
+  # parameter the operator stores it in. Never a variable: the password stays
+  # out of state and user data. coalesce fails on null and on "", as camosur
+  # reads both as unset.
+  sasl_parameters = {
+    for name, net in var.config.networks : name => {
+      variable  = try(coalesce(net.sasl_password_env), "CAMOSUR_SASL_PASSWORD_${upper(replace(name, "-", "_"))}")
+      parameter = "/${local.name}/sasl/${name}"
+    }
+    if try(coalesce(net.sasl_username), "") != ""
+  }
+  sasl_parameter_arns = [
+    for sasl in values(local.sasl_parameters) :
+    "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${sasl.parameter}"
+  ]
+
   relay_env = templatefile("${path.module}/files/relay.env.tftpl", {
-    region    = data.aws_region.current.region
-    bucket    = aws_s3_bucket.this.id
-    namespace = local.name
+    region          = data.aws_region.current.region
+    bucket          = aws_s3_bucket.this.id
+    namespace       = local.name
+    log_group       = aws_cloudwatch_log_group.relay.name
+    sasl_parameters = join(" ", [for sasl in values(local.sasl_parameters) : "${sasl.variable}=${sasl.parameter}"])
   })
 
-  relay_unit      = templatefile("${path.module}/files/camosur.service.tftpl", { side = "relay", ident = local.any_ident, db_path = local.database_path })
-  brain_unit      = templatefile("${path.module}/files/camosur.service.tftpl", { side = "brain", ident = false, db_path = local.database_path })
+  relay_wrapper   = length(local.sasl_parameters) > 0 ? "/usr/local/bin/relay-secrets " : ""
+  relay_unit      = templatefile("${path.module}/files/camosur.service.tftpl", { side = "relay", ident = local.any_ident, db_path = local.database_path, wrapper = local.relay_wrapper })
+  brain_unit      = templatefile("${path.module}/files/camosur.service.tftpl", { side = "brain", ident = false, db_path = local.database_path, wrapper = "" })
   restore_unit    = templatefile("${path.module}/files/camosur-restore.service.tftpl", { db_path = local.database_path })
   litestream_unit = file("${path.module}/files/litestream.service")
 
@@ -113,4 +132,26 @@ locals {
   }
 
   eip_allocation_id = var.reverse_dns ? aws_eip.this[0].id : ""
+
+  user_data = join("", [templatefile("${path.module}/files/user_data.sh.tftpl", {
+    region              = data.aws_region.current.region
+    bucket              = aws_s3_bucket.this.id
+    namespace           = local.name
+    asg_name            = "${local.name}-relay"
+    lifecycle_hook_name = local.lifecycle_hook_name
+    relay_env           = base64encode(local.relay_env)
+    sync_script         = base64encode(file("${path.module}/files/relay-sync.sh"))
+    eip_allocation_id   = local.eip_allocation_id
+    relay_unit          = base64encode(local.relay_unit)
+    brain_unit          = base64encode(local.brain_unit)
+    restore_unit        = base64encode(local.restore_unit)
+    litestream_unit     = base64encode(local.litestream_unit)
+    litestream_config   = base64encode(local.litestream_config)
+    sync_unit           = base64encode(file("${path.module}/files/relay-sync.service"))
+    sync_timer          = base64encode(file("${path.module}/files/relay-sync.timer"))
+    secrets_script      = base64encode(file("${path.module}/files/relay-secrets.sh"))
+    journal_script      = base64encode(file("${path.module}/files/journal-ship.sh"))
+    journal_unit        = base64encode(file("${path.module}/files/journal-ship.service"))
+    journal_timer       = base64encode(file("${path.module}/files/journal-ship.timer"))
+  }), file("${path.module}/files/boot.sh")])
 }

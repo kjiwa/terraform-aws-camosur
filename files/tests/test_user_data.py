@@ -28,7 +28,11 @@ NOOP = """#!/bin/sh
 exit 0
 """
 
-STUBS = {"curl": CURL, "aws": AWS, "sleep": NOOP, "tee": NOOP}
+SYSTEMCTL = """#!/bin/sh
+printf 'systemctl %s\\n' "$*" >>"$STUB_LOG"
+"""
+
+STUBS = {"curl": CURL, "aws": AWS, "sleep": NOOP, "tee": NOOP, "systemctl": SYSTEMCTL}
 
 
 def functions():
@@ -81,3 +85,17 @@ def test_every_metadata_request_has_a_timeout(run, step):
     calls = [line for line in log if line.startswith("curl ")]
     assert calls
     assert [line for line in calls if "--max-time " not in line] == []
+
+
+def test_a_failed_boot_ships_its_journal(run):
+    result, log = run("trap ship_failed_boot EXIT; exit 3")
+    assert result.returncode == 3
+    assert log == ["systemctl restart journal-ship.service"]
+
+
+def test_a_finished_boot_ships_nothing_more(run):
+    result, log = run(
+        "printf 'x\\n' >>\"$STUB_LOG\"; trap ship_failed_boot EXIT; exit 0"
+    )
+    assert result.returncode == 0
+    assert log == ["x"]

@@ -67,23 +67,9 @@ resource "aws_launch_template" "this" {
     }
   }
 
-  user_data = base64encode(join("", [templatefile("${path.module}/files/user_data.sh.tftpl", {
-    region              = data.aws_region.current.region
-    bucket              = aws_s3_bucket.this.id
-    namespace           = local.name
-    asg_name            = "${local.name}-relay"
-    lifecycle_hook_name = local.lifecycle_hook_name
-    relay_env           = base64encode(local.relay_env)
-    sync_script         = base64encode(file("${path.module}/files/relay-sync.sh"))
-    eip_allocation_id   = local.eip_allocation_id
-    relay_unit          = base64encode(local.relay_unit)
-    brain_unit          = base64encode(local.brain_unit)
-    restore_unit        = base64encode(local.restore_unit)
-    litestream_unit     = base64encode(local.litestream_unit)
-    litestream_config   = base64encode(local.litestream_config)
-    sync_unit           = base64encode(file("${path.module}/files/relay-sync.service"))
-    sync_timer          = base64encode(file("${path.module}/files/relay-sync.timer"))
-  }), file("${path.module}/files/boot.sh")]))
+  # Gzipped, which cloud-init unpacks: the scripts and units together pass the
+  # 16 KB EC2 allows.
+  user_data = base64gzip(local.user_data)
 
   metadata_options {
     http_endpoint               = "enabled"
