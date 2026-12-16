@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.10.1] - 2026-12-15
+
+- The review job runs the `camosur` command instead of a module path, so it works on camosur 0.18.0, which moved its packages under the `camosur` namespace.
+- The example persona and lock file target camosur 0.18.0 with margrave 0.1.0, which carries the West Marches game. The persona's `camp` lines are under `[activities.west_marches]`.
+
 ## [0.10.0] - 2026-12-14
 
 Applying it replaces the instance once: user data changed.
