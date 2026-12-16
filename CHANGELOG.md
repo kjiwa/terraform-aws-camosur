@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- The example persona and lock file target margrave 0.2.0, which renames the persona key `[activities.west_marches] camp` to `paused`. Rename the key when moving a caller to it.
+
 ## [0.10.1] - 2026-12-15
 
 - The review job runs the `camosur` command instead of a module path, so it works on camosur 0.18.0, which moved its packages under the `camosur` namespace.

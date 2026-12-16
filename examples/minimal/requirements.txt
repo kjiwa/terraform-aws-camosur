@@ -1,4 +1,4 @@
-# Illustrative lock file for camosur[bedrock]==0.18.0, margrave[camosur]==0.1.0 and litestream-bin.
+# Illustrative lock file for camosur[bedrock]==0.18.0, margrave[camosur]==0.2.0 and litestream-bin.
 # Regenerate with: uv pip compile --universal --generate-hashes --python-version 3.13 --no-header -o requirements.txt -
 annotated-types==0.8.0 \
     --hash=sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7 \
@@ -72,9 +72,9 @@ logfire-api==6.2.0 \
     --hash=sha256:d3dda93e1a41c21912f54a65a27a80a2f13dcc4e222fd7c6e42b2bf4d3c490e3 \
     --hash=sha256:f4583a9c818fc4638a53d43c2de8f8850eeac897272db674548db14775db97ea
     # via pydantic-graph
-margrave==0.1.0 \
-    --hash=sha256:a87bb5478ea420847cd3655cf5a8bf4a5d18e197b08f3ac11baaa09cc4389039 \
-    --hash=sha256:af434f60f2947888f3704f3dde7b5e1d8e160d14a95d5b9961ef1851de7e83a5
+margrave==0.2.0 \
+    --hash=sha256:08d22310a3df558ae29184adfacf12a0b6fea503d28a130cf8a7f2c150926f1b \
+    --hash=sha256:e60ead78b143b0ede938eae3b25f563e299801f3e8b6b8b9a6c962bcca02cb94
 opentelemetry-api==1.46.1 \
     --hash=sha256:070965952c8c5c5fe4784b19c1a413aaa9d4f9e0651bc3cbac4aa8a74888acd9 \
     --hash=sha256:d1250d198381c8e55dc42239e073a9c413cd4149281419971ab766f9e8e2e4b5
