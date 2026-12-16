@@ -148,6 +148,19 @@ class Host:
         finally:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
+            self.await_unlock()
+
+    def await_unlock(self):
+        # wait() reaps only the leader; its children hold the lock until they exit.
+        deadline = time.monotonic() + 5
+        with self.lock.open("a") as probe:
+            while True:
+                try:
+                    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return
+                except BlockingIOError:
+                    assert time.monotonic() < deadline, "the lock was never released"
+                    time.sleep(0.05)
 
     def log(self):
         return self.log_file.read_text().splitlines() if self.log_file.exists() else []
