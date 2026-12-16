@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- The example persona and lock file target margrave 0.2.0, which renames the persona key `[activities.west_marches] camp` to `paused`. Rename the key when moving a caller to it.
+- The example persona and lock file target camosur 0.19.0, which carries the West Marches game itself. Moving a caller to it: remove `margrave[camosur]` from the requirements, and rename the persona key `[activities.west_marches] camp` to `paused`.
 
 ## [0.10.1] - 2026-12-15
 
