@@ -18,7 +18,7 @@ repos:
           - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
 
   - repo: https://github.com/terraform-docs/terraform-docs
-    rev: 9d4455198941806aa02ec14369de030cda2c2b59 # v0.24.0
+    rev: d73141fa37317d84d924366385fb2a8552c0812b # v0.25.1
     hooks:
       - id: terraform-docs-go
         args: [--config=.terraform-docs.yml, .]
