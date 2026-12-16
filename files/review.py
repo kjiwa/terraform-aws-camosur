@@ -61,8 +61,7 @@ def restore(data_bucket: str) -> None:
 def review(data_bucket: str) -> None:
     command = [
         sys.executable,
-        "-m",
-        "runner.main",
+        f"{PACKAGES}/bin/camosur",
         "review",
         "--db",
         DATABASE,

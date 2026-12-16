@@ -9,16 +9,18 @@ import json
 import re
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 import plugin
 import pytest
+import review
 import review_page
 import signing
-from brain import links
-from brain.config import Budget
-from brain.web import protocol
-from runner import main, schema
+from camosur.brain import links
+from camosur.brain.config import Budget
+from camosur.brain.web import protocol
+from camosur.runner import main, schema
 
 ROOT = Path(__file__).parent.parent.parent
 CONFIG = Path(__file__).parent / "camosur.json"
@@ -45,7 +47,7 @@ def setting(file: str, name: str) -> str:
 def check(path: Path):
     """stdout is discarded: the report names the owner masks."""
     return subprocess.run(
-        [sys.executable, "-m", "runner.main", "check", "--config", str(path)],
+        [sys.executable, "-m", "camosur.runner.main", "check", "--config", str(path)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         text=True,
@@ -85,6 +87,24 @@ def test_the_units_command_parses(side):
     command = re.search(r"^ExecStart=\S+ (.+)$", unit, re.M)[1]
     argv = command.replace("${side}", side).replace("${db_path}", "camosur.db").split()
     assert main.parse(argv).only == side
+
+
+def test_the_review_job_runs_a_command_camosur_has(monkeypatch):
+    commands = []
+    monkeypatch.setattr(
+        review, "PACKAGES", str(Path(sysconfig.get_path("scripts")).parent)
+    )
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            review.subprocess, "run", lambda argv, **_: commands.append(argv)
+        )
+        review.review("data")
+    argv = commands[0]
+    head = argv[: argv.index("review") + 1]
+    result = subprocess.run(
+        [*head, "--help"], capture_output=True, text=True, timeout=60
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_the_alarm_defaults_are_camosur_budget_defaults():
