@@ -13,6 +13,8 @@ updates:
       # margrave's [camosur] extra bounds the minor version; the two move together by hand.
       - dependency-name: camosur
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: margrave
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   # The root's updates are its module refs; the versions.tf floors stay broad.
   - package-ecosystem: terraform

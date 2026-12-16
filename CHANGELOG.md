@@ -4,6 +4,7 @@
 
 - The review job runs the `camosur` command instead of a module path, so it works on camosur 0.18.0, which moved its packages under the `camosur` namespace.
 - The example persona and lock file target camosur 0.18.0 with margrave 0.1.0, which carries the West Marches game. The persona's `camp` lines are under `[activities.west_marches]`.
+- Moving a caller to camosur 0.18.0: move `[lines] camp` to `[activities.west_marches]` in the persona, and add `margrave[camosur]==0.1.0` to the requirements to keep the game and its `west_marches` route. `camosur check` rejects the release otherwise.
 
 ## [0.10.0] - 2026-12-14
 

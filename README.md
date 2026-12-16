@@ -54,7 +54,7 @@ flowchart LR
 
 ```hcl
 module "camosur" {
-  source = "git::https://github.com/kjiwa/terraform-aws-camosur.git?ref=v0.9.0"
+  source = "git::https://github.com/kjiwa/terraform-aws-camosur.git?ref=v0.10.1"
   providers = {
     aws           = aws
     aws.us_east_1 = aws.us_east_1
