@@ -1,8 +1,12 @@
 # Changelog
 
-## [Unreleased]
+## [0.11.0] - 2026-12-24
 
 - The example persona and lock file target camosur 0.19.0, which carries the West Marches game itself. Moving a caller to it: remove `margrave[camosur]` from the requirements, and rename the persona key `[activities.west_marches] camp` to `paused`.
+- Litestream checks L0 retention hourly instead of every 15 seconds, which cuts about 11,500 S3 LIST requests a day. Compacted L0 files stay up to an hour longer; the 10-second sync is unchanged.
+- status-page v0.18.0 and keel v0.15.0. The `<name>-availability` dashboard is gone; the status page shows the same data.
+
+Upgrading from 0.10: no input changes. The plan destroys the dashboard, changes the availability function and its role, adds the AMI updater's refresh-reason parameter, and replaces the instance once (new user data, one IRC reconnect).
 
 ## [0.10.1] - 2026-12-15
 
