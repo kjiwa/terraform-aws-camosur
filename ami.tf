@@ -1,5 +1,5 @@
 module "ami_updater" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/ami-updater?ref=468f70d4badd254fb0bad2c5557c80c39a7f05ce" # v0.5.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/ami-updater?ref=6b23abfdbdf410ff8f61351375926a6a440e0868" # v0.15.0
 
   name_prefix         = local.name
   asg_name            = aws_autoscaling_group.this.name

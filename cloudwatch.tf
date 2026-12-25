@@ -3,7 +3,7 @@
 # including an instance refresh. Ten bad minutes alarm, as the relay's
 # reconnects span several.
 module "availability" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/availability?ref=ed7d8cfb428b70b25d6a72e1049242415e07f2b9" # v0.13.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/availability?ref=7ae32b62eeb3896169348570a73b2c4d2bebd6a2" # v0.18.0
 
   name_prefix      = local.name
   metric_namespace = local.name
@@ -17,7 +17,7 @@ module "availability" {
 }
 
 module "host_alarms" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/host-alarms?ref=ed7d8cfb428b70b25d6a72e1049242415e07f2b9" # v0.13.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/host-alarms?ref=7ae32b62eeb3896169348570a73b2c4d2bebd6a2" # v0.18.0
 
   name_prefix                       = local.name
   metric_namespace                  = local.name

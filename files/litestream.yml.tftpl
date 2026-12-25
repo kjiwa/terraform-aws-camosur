@@ -1,3 +1,7 @@
+# Each check lists the replica twice: the 15s default is about 11,500 LIST
+# requests a day.
+l0-retention-check-interval: 1h
+
 dbs:
   - path: ${db_path}
     replica:

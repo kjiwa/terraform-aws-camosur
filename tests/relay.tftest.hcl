@@ -568,6 +568,11 @@ run "litestream_replicates_the_database_the_units_open" {
   }
 
   assert {
+    condition     = strcontains("\n${local.litestream_config}", "\nl0-retention-check-interval: 1h\n")
+    error_message = "The L0 retention check runs hourly."
+  }
+
+  assert {
     condition     = strcontains(local.litestream_unit, "litestream replicate -config /etc/litestream.yml\n")
     error_message = "The unit replicates from /etc/litestream.yml."
   }
